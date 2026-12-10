@@ -47,7 +47,7 @@ public class Requirements {
     private Major major;
     private int numMajCourses;
     private int courseElecCredits;
-
+    public int remainingCredits;
     //JPA needs a no-arg constructor to create the object when it loads a row
     protected Requirements() {}
 
@@ -65,6 +65,7 @@ public class Requirements {
         for (int i = 0; i < reqCourses.length; i++) {
             coursesCompleted[i] = new int[reqCourses[i].length];
         }
+        remainingCredits = 120;
 
         artsHumanity = false;
         bioScienceLab = false;
@@ -119,9 +120,8 @@ public class Requirements {
     public int getCourseElecCredits() {return courseElecCredits;}
     public String[][] getMajorReqCourses() {return major.getReqCourses();}
     public String[] getMajorCourses() {return major.getMajorCourses();}
-
+    public int getremainingCredits() {return remainingCredits;}
     public int[] getMajCoursesCompleted() {return majCoursesCompleted;}
-
     public void setCourseAsCompleted(int categoryIndex, int courseIndex, boolean completed){
         if (categoryIndex < 0 || categoryIndex >= coursesCompleted.length
                 || courseIndex < 0 || courseIndex >= coursesCompleted[categoryIndex].length) {

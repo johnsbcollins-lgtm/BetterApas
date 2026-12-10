@@ -34,6 +34,19 @@ public class RequirementsService {
     public int getCourseElecCredits(long userID){
         return getRequirementsByUserId(userID).getMajor().getCourseElecCredits();
     }
+    public int getremainingCredits(long userID){
+        return getRequirementsByUserId(userID).getremainingCredits();
+    }
+    public void updateRemainingCredits(long userID, int completedCredits){
+        Requirements requirements = getRequirementsByUserId(userID);
+        requirements.remainingCredits -= completedCredits;
+        requirementsRepository.save(requirements);
+    }
+    public void updateElectiveCredits(long userID, int completedCredits){
+        Requirements requirements = getRequirementsByUserId(userID);
+        requirements.remainingCredits -= completedCredits;
+        requirementsRepository.save(requirements);
+    }
 
     //@Transactional: the loaded entity is "managed", so changes to it are saved automatically at the end
     @Transactional

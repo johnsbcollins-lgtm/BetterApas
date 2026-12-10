@@ -30,6 +30,7 @@ public class User {
 
     @NotBlank
     @Email(message = "Please enter a valid email address")
+    @Column(nullable = false, unique = true)
     private String email;
 
     @NotBlank
@@ -46,4 +47,6 @@ public class User {
     }
     public long getId(){return id;}
     public String getEmail(){return email;}
+    //package-private: only UserService (same package) needs the hash, to check logins
+    String getPassword(){return password;}
 }

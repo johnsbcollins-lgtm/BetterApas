@@ -1,11 +1,12 @@
 package users.template.MajorReqs.CarlsonMajors;
 
-import jakarta.persistence.criteria.CriteriaBuilder.In;
 import users.template.MajorReqs.Major;
 
 public class CarlsonMajor implements Major {
     // First array: Biz Prereqs
-    private String[][]  reqCourses = {{"ECON 1165 – Business Economics: 4", "ACCT 2051 – Financial Reporting: 4", 
+    //protected (not private) so subclasses like FinanceMajor can set their own values in their constructor.
+    //Before, FinanceMajor declared its own fields with the same names, which hid these instead of replacing them.
+    protected String[][]  reqCourses = {{"ECON 1165 – Business Economics: 4", "ACCT 2051 – Financial Reporting: 4", 
         "BA 2551 – Business Statistics in R: 4", "BA 2051 – Modeling Business Scenarios in Excel: 2"},
 
         //2nd array: Maroon Block
@@ -21,26 +22,26 @@ public class CarlsonMajor implements Major {
         "BA 3051 – Data-Driven Business Decisions: 3",
         "BA 3062 – Impact Lab: In Action: 2", "BA 3551 – Business Analytics: 3", "BA 3033W – Business Communication: 3"}
         };
-    private String[] majorCourses = new String[5];
-
-    private int reqCategories = reqCourses.length;
-    private int reqCoursesPerCategory = reqCourses[0].length;
-    private int numMajCourses = majorCourses.length;
-    private int courseElecCredits = 0;
+    protected String[] majorCourses = new String[0];
+    protected int courseElecCredits = 0;
     public String[][] getReqCourses() {
         return reqCourses;
     }
     public String[] getMajorCourses() {
         return majorCourses;
     }
+    //computed on demand so they always match whatever the subclass set
     public int getReqCategories() {
-        return reqCategories;
+        return reqCourses.length;
     }
+    //categories have different sizes, so this is the largest one
     public int getReqCoursesPerCategory() {
-        return reqCoursesPerCategory;
+        int max = 0;
+        for (String[] category : reqCourses) max = Math.max(max, category.length);
+        return max;
     }
     public int getNumMajCourses() {
-        return numMajCourses;
+        return majorCourses.length;
     }
     public int getCourseElecCredits() {
         return courseElecCredits;

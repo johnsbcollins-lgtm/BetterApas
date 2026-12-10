@@ -32,24 +32,39 @@ public class Requirements {
     private boolean techSociety;
     
     //major info
+    //Stored as text columns via IntArrayConverters (the database can't hold Java arrays directly)
+    @Convert(converter = IntArrayConverters.Matrix.class)
+    @Column(length = 1000)
     private int[][] coursesCompleted;
+    @Convert(converter = IntArrayConverters.Array.class)
+    @Column(length = 1000)
     private int[] majCoursesCompleted;
+    //@Transient = not saved to the database. The Major object is rebuilt from majorName after loading.
+    @Transient
     private HashMap<String, Major> majorMap;
     private String majorName;
+    @Transient
     private Major major;
     private int numMajCourses;
     private int courseElecCredits;
+
+    //JPA needs a no-arg constructor to create the object when it loads a row
+    protected Requirements() {}
+
     public Requirements(String majorName, User user) {
 
         this.user = user;
         this.majorName = majorName;
-        majorMap = new HashMap<>();
-        majorMap.put("Finance", new FinanceMajor());
-        major = majorMap.get(majorName);
+        loadMajor();
         numMajCourses = major.getNumMajCourses();
         majCoursesCompleted = new int[numMajCourses];
         courseElecCredits = major.getCourseElecCredits();
-        coursesCompleted = new int[major.getReqCategories()][major.getReqCoursesPerCategory()];
+        //one row per category, each sized to that category's course list (the lists are different lengths)
+        String[][] reqCourses = major.getReqCourses();
+        coursesCompleted = new int[reqCourses.length][];
+        for (int i = 0; i < reqCourses.length; i++) {
+            coursesCompleted[i] = new int[reqCourses[i].length];
+        }
 
         artsHumanity = false;
         bioScienceLab = false;
@@ -105,10 +120,30 @@ public class Requirements {
     public String[][] getMajorReqCourses() {return major.getReqCourses();}
     public String[] getMajorCourses() {return major.getMajorCourses();}
 
-    public void setCourseAsCompleted(int categoryIndex, int courseIndex){
-        coursesCompleted[categoryIndex][courseIndex] = 1;
+    public int[] getMajCoursesCompleted() {return majCoursesCompleted;}
+
+    public void setCourseAsCompleted(int categoryIndex, int courseIndex, boolean completed){
+        if (categoryIndex < 0 || categoryIndex >= coursesCompleted.length
+                || courseIndex < 0 || courseIndex >= coursesCompleted[categoryIndex].length) {
+            throw new IllegalArgumentException("No such course");
+        }
+        coursesCompleted[categoryIndex][courseIndex] = completed ? 1 : 0;
     }
-    public void setMajorCourseAsCompleted(int courseIndex){
-        majCoursesCompleted[courseIndex] = 1;
+    public void setMajorCourseAsCompleted(int courseIndex, boolean completed){
+        if (courseIndex < 0 || courseIndex >= majCoursesCompleted.length) {
+            throw new IllegalArgumentException("No such course");
+        }
+        majCoursesCompleted[courseIndex] = completed ? 1 : 0;
+    }
+
+    //@PostLoad runs after JPA loads this row, so the transient Major object is rebuilt every time
+    @PostLoad
+    private void loadMajor() {
+        majorMap = new HashMap<>();
+        majorMap.put("Finance", new FinanceMajor());
+        major = majorMap.get(majorName);
+        if (major == null) {
+            throw new IllegalArgumentException("Unknown major: " + majorName);
+        }
     }
 }

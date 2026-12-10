@@ -1,44 +1,60 @@
 package users.template.MajorReqs;
 
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
-import users.template.UserFolder.UserService;
-import users.template.UserFolder.User;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class RequirementsService {
     private final RequirementsRepository requirementsRepository;
-    private final UserService userService;
-    public RequirementsService(RequirementsRepository requirementsRepository, UserService userService) {
+    public RequirementsService(RequirementsRepository requirementsRepository) {
         this.requirementsRepository = requirementsRepository;
-        this.userService = userService;
     }
-    
+
     public Requirements getRequirementsByUserId(long userId) {
-        User user = userService.getUser(userId);
-        return requirementsRepository.getRequirementsByUserId(user.getId());
+        return requirementsRepository.getRequirementsByUserId(userId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No requirements found for this user"));
     }
     public String[][] getCollegeRequirements(long userID){
-        Requirements requirements = getRequirementsByUserId(userID);
-        return requirements.getMajor().getReqCourses();
+        return getRequirementsByUserId(userID).getMajor().getReqCourses();
     }
     public String[] getMajorCourses(long userID){
-        Requirements requirements = getRequirementsByUserId(userID);
-        return requirements.getMajor().getMajorCourses();
+        return getRequirementsByUserId(userID).getMajor().getMajorCourses();
     }
     public int getReqCategories(long userID){
-        Requirements requirements = getRequirementsByUserId(userID);
-        return requirements.getMajor().getReqCategories();
+        return getRequirementsByUserId(userID).getMajor().getReqCategories();
     }
     public int getReqCoursesPerCategory(long userID){
-        Requirements requirements = getRequirementsByUserId(userID);
-        return requirements.getMajor().getReqCoursesPerCategory();
+        return getRequirementsByUserId(userID).getMajor().getReqCoursesPerCategory();
     }
     public int getNumMajCourses(long userID){
-        Requirements requirements = getRequirementsByUserId(userID);
-        return requirements.getMajor().getNumMajCourses();
+        return getRequirementsByUserId(userID).getMajor().getNumMajCourses();
     }
     public int getCourseElecCredits(long userID){
-        Requirements requirements = getRequirementsByUserId(userID);
-        return requirements.getMajor().getCourseElecCredits();
+        return getRequirementsByUserId(userID).getMajor().getCourseElecCredits();
+    }
+
+    //@Transactional: the loaded entity is "managed", so changes to it are saved automatically at the end
+    @Transactional
+    public Requirements setCourseCompleted(long userId, int category, int index, boolean completed) {
+        Requirements requirements = getRequirementsByUserId(userId);
+        try {
+            requirements.setCourseAsCompleted(category, index, completed);
+        } catch (IllegalArgumentException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage());
+        }
+        return requirements;
+    }
+
+    @Transactional
+    public Requirements setMajorCourseCompleted(long userId, int index, boolean completed) {
+        Requirements requirements = getRequirementsByUserId(userId);
+        try {
+            requirements.setMajorCourseAsCompleted(index, completed);
+        } catch (IllegalArgumentException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage());
+        }
+        return requirements;
     }
 }

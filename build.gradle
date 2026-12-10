@@ -28,6 +28,11 @@ dependencies {
 	implementation 'org.springframework.boot:spring-boot-starter-validation'
 	//used by JwtService
 	implementation 'io.jsonwebtoken:jjwt-api:0.12.6'
+	//jjwt-api is only the interfaces; these supply the implementation + JSON handling at runtime
+	runtimeOnly 'io.jsonwebtoken:jjwt-impl:0.12.6'
+	runtimeOnly 'io.jsonwebtoken:jjwt-jackson:0.12.6'
+	//embedded database for local development (stores data in ./data)
+	runtimeOnly 'com.h2database:h2'
 
 	testImplementation 'org.springframework.boot:spring-boot-starter-webmvc-test'
 	testRuntimeOnly 'org.junit.platform:junit-platform-launcher'

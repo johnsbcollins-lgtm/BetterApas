@@ -1,21 +1,20 @@
 package users.template.UserFolder;
 
-import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
-@RequestMapping("/*")
+@RequestMapping("/api/users")
 public class UserController {
     private final UserService userService;
     public UserController(UserService userService){
         this.userService = userService;
     }
-    @GetMapping("/get-user")
-    public User getUser(@RequestParam long id){
-        return userService.getUser(id);
-    }
-    @PostMapping("/add-user")
-    public ResponseEntity<?> addUser(@RequestBody UserRequest userRequest){
-        return userService.addUser(userRequest);
+
+    //@AuthenticationPrincipal = the user id JwtFilter put in the security context.
+    //Only lets you read yourself, unlike the old /get-user?id= which let anyone read any user.
+    @GetMapping("/me")
+    public UserResponse me(@AuthenticationPrincipal Long userId){
+        return UserResponse.from(userService.getUser(userId));
     }
 }

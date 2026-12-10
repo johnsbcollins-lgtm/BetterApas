@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>BetterApas</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <h1>BetterApas</h1>
+
+  <!-- Shown when logged out -->
+  <section id="auth-view">
+    <form id="login-form">
+      <h2>Log in</h2>
+      <input name="email" type="email" placeholder="Email" required>
+      <input name="password" type="password" placeholder="Password" required>
+      <button>Log in</button>
+    </form>
+
+    <form id="register-form">
+      <h2>Create account</h2>
+      <input name="email" type="email" placeholder="Email" required>
+      <input name="password" type="password" placeholder="Password (8+ characters)" minlength="8" required>
+      <select name="major" required>
+        <option value="Finance">Finance</option>
+      </select>
+      <button>Create account</button>
+    </form>
+  </section>
+
+  <!-- Shown when logged in -->
+  <section id="app-view" hidden>
+    <p>Logged in as <strong id="user-email"></strong> · <span id="major-name"></span>
+      <button id="logout">Log out</button></p>
+    <div id="requirements"></div>
+  </section>
+
+  <p id="message"></p>
+
+  <script src="app.js"></script>
+</body>
+</html>

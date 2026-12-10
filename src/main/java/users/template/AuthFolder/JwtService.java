@@ -19,8 +19,9 @@ import java.util.Date;
         type(): Sets type--Here, JWT not something like "at+JWT". Helps with parsing and security
         and(): Tells builder() no more configuring, time to construct
         subject(): Unique identifier for server to indentify the subject without a database look up
-        signWith(key): jjwt 12 picks the algorithm from the key (HS256 for a 256-bit HMAC key), so
-                       the old signWith(key, SignatureAlgorithm) form is deprecated.
+        signWith(key): jjwt 12 picks the strongest algorithm the key length allows (32+ bytes -> HS256,
+                       48+ -> HS384, 64+ -> HS512). The current dev secret is 57 bytes, so tokens are HS384.
+                       The old signWith(key, SignatureAlgorithm) form is deprecated.
         Keys.hmacShaKeyFor(): builds a proper HMAC-SHA key and throws if the secret is shorter than 256 bits.
         compact(): turns token into the format header.payload.signature
         .claim(): don't have right now, but can use later if I need to add roles

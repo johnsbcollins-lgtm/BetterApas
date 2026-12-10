@@ -1,0 +1,84 @@
+// Bare-bones client for the BetterApas API. The JWT is kept in localStorage and sent on every request.
+const $ = (id) => document.getElementById(id);
+let token = localStorage.getItem("token");
+
+const CATEGORY_NAMES = ["Business prerequisites", "Maroon block", "Gold block", "Additional coursework"];
+
+async function api(path, options = {}) {
+  const headers = { "Content-Type": "application/json" };
+  if (token) headers.Authorization = "Bearer " + token;
+  const res = await fetch(path, { ...options, headers });
+  if (res.status === 401 && token) { logout(); throw new Error("Session expired, please log in again"); }
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(body.message || "Request failed (" + res.status + ")");
+  return body;
+}
+
+function showMessage(text) { $("message").textContent = text || ""; }
+
+function formData(form) { return Object.fromEntries(new FormData(form)); }
+
+async function handleAuth(event, path) {
+  event.preventDefault();
+  showMessage("");
+  try {
+    const data = await api(path, { method: "POST", body: JSON.stringify(formData(event.target)) });
+    token = data.token;
+    localStorage.setItem("token", token);
+    event.target.reset();
+    await showApp();
+  } catch (e) { showMessage(e.message); }
+}
+
+function logout() {
+  token = null;
+  localStorage.removeItem("token");
+  $("app-view").hidden = true;
+  $("auth-view").hidden = false;
+}
+
+function checklist(title, courses, completed, onToggle) {
+  const fieldset = document.createElement("fieldset");
+  const legend = document.createElement("legend");
+  legend.textContent = title;
+  fieldset.append(legend);
+  courses.forEach((course, i) => {
+    const label = document.createElement("label");
+    const box = document.createElement("input");
+    box.type = "checkbox";
+    box.checked = completed[i] === 1;
+    box.addEventListener("change", () => onToggle(i, box.checked).catch((e) => { box.checked = !box.checked; showMessage(e.message); }));
+    label.append(box, " " + course);
+    fieldset.append(label);
+  });
+  return fieldset;
+}
+
+function renderRequirements(r) {
+  $("major-name").textContent = r.majorName + " major";
+  const container = $("requirements");
+  container.replaceChildren();
+  r.reqCourses.forEach((courses, cat) => {
+    container.append(checklist(CATEGORY_NAMES[cat] || "Category " + (cat + 1), courses, r.coursesCompleted[cat],
+      (i, done) => api(`/api/requirements/courses/${cat}/${i}?completed=${done}`, { method: "PUT" })));
+  });
+  container.append(checklist(r.majorName + " major courses", r.majorCourses, r.majCoursesCompleted,
+    (i, done) => api(`/api/requirements/major-courses/${i}?completed=${done}`, { method: "PUT" })));
+  const electives = document.createElement("p");
+  electives.textContent = "Major elective credits required: " + r.courseElecCredits;
+  container.append(electives);
+}
+
+async function showApp() {
+  const [me, reqs] = await Promise.all([api("/api/users/me"), api("/api/requirements")]);
+  $("user-email").textContent = me.email;
+  renderRequirements(reqs);
+  $("auth-view").hidden = true;
+  $("app-view").hidden = false;
+}
+
+$("login-form").addEventListener("submit", (e) => handleAuth(e, "/api/auth/login"));
+$("register-form").addEventListener("submit", (e) => handleAuth(e, "/api/auth/register"));
+$("logout").addEventListener("click", logout);
+
+if (token) showApp().catch((e) => { logout(); showMessage(e.message); });

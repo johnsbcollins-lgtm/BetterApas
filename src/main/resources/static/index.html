@@ -28,9 +28,27 @@
     </form>
   </section>
 
-  <!-- Shown when logged in -->
+  <!-- Shown when logged in. One of the three pages below is visible at a time, picked by the URL's #hash. -->
   <section id="app-view" hidden>
     <p>Logged in as <strong id="user-email"></strong> <button id="logout">Log out</button></p>
+
+    <!-- Page 1: welcome (#welcome), shown right after logging in -->
+    <section id="page-welcome" class="page" hidden>
+      <h2>Welcome to BetterApas</h2>
+      <p>BetterApas helps you keep track of where you stand on your degree, in one simple checklist.</p>
+      <ol>
+        <li><strong>Pick your major</strong> and the app shows the courses it requires, grouped by category.</li>
+        <li><strong>Check off the courses you've taken</strong> and enter how many total and elective credits you still need.</li>
+        <li><strong>See what's left:</strong> a summary of the courses you still have to take and the credits remaining.</li>
+      </ol>
+      <p>Your progress is saved to your account, so it's there the next time you log in.</p>
+      <p><a class="button" href="#courses">Go to my courses</a></p>
+    </section>
+
+    <!-- Page 2: courses (#courses), where the user records what they've taken -->
+    <section id="page-courses" class="page" hidden>
+    <p><a href="#welcome">&larr; Back to welcome</a></p>
+    <h2>My courses</h2>
     <p><label>Major
       <select id="major-select" class="major-select"></select></label></p>
     <!-- Credit counts are edited by hand; ticking courses doesn't change them -->
@@ -41,6 +59,15 @@
       <button>Save credits</button> <span id="credits-status"></span>
     </form>
     <div id="requirements"></div>
+    <p><a class="button" href="#remaining">See remaining courses &amp; credits</a></p>
+    </section>
+
+    <!-- Page 3: remaining (#remaining), a read-only summary of what's left -->
+    <section id="page-remaining" class="page" hidden>
+      <p><a href="#courses">&larr; Back to my courses</a></p>
+      <h2>What's left</h2>
+      <div id="remaining"></div>
+    </section>
   </section>
 
   <p id="message"></p>

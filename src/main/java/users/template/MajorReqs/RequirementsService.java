@@ -16,6 +16,14 @@ public class RequirementsService {
         return requirementsRepository.getRequirementsByUserId(userId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No requirements found for this user"));
     }
+    //For changes: loads the row with a database write lock (SELECT ... FOR UPDATE) held until the transaction ends.
+    //Without it, two saves at the same moment (e.g. ticking two boxes quickly) both load the old row, and the
+    //second one to finish writes its copy over the first, silently losing that change.
+    //Must be called inside a @Transactional method, or the lock is released immediately.
+    private Requirements lockRequirementsByUserId(long userId) {
+        return requirementsRepository.lockByUserId(userId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No requirements found for this user"));
+    }
     public String[][] getCollegeRequirements(long userID){
         return getRequirementsByUserId(userID).getMajor().getReqCourses();
     }
@@ -40,19 +48,19 @@ public class RequirementsService {
     //Subtract credits the user just completed from what they still need
     @Transactional
     public Requirements updateRemainingCredits(long userID, int completedCredits){
-        Requirements requirements = getRequirementsByUserId(userID);
+        Requirements requirements = lockRequirementsByUserId(userID);
         applyCredits(() -> requirements.setRemainingCredits(requirements.getRemainingCredits() - completedCredits));
         return requirements;
     }
     @Transactional
     public Requirements updateElectiveCredits(long userID, int completedCredits){
-        Requirements requirements = getRequirementsByUserId(userID);
+        Requirements requirements = lockRequirementsByUserId(userID);
         applyCredits(() -> requirements.setCourseElecCredits(requirements.getCourseElecCredits() - completedCredits));
         return requirements;
     }
     @Transactional
     public Requirements changeMajor(long userID, String newMajor){
-        Requirements requirements = getRequirementsByUserId(userID);
+        Requirements requirements = lockRequirementsByUserId(userID);
         try {
             requirements.changeMajor(newMajor);
         } catch (IllegalArgumentException e) {
@@ -64,7 +72,7 @@ public class RequirementsService {
     //Set both counts directly (what the frontend uses)
     @Transactional
     public Requirements setCredits(long userID, int remainingCredits, int electiveCredits){
-        Requirements requirements = getRequirementsByUserId(userID);
+        Requirements requirements = lockRequirementsByUserId(userID);
         applyCredits(() -> {
             requirements.setRemainingCredits(remainingCredits);
             requirements.setCourseElecCredits(electiveCredits);
@@ -83,7 +91,7 @@ public class RequirementsService {
     //@Transactional: the loaded entity is "managed", so changes to it are saved automatically at the end
     @Transactional
     public Requirements setCourseCompleted(long userId, int category, int index, boolean completed) {
-        Requirements requirements = getRequirementsByUserId(userId);
+        Requirements requirements = lockRequirementsByUserId(userId);
         try {
             requirements.setCourseAsCompleted(category, index, completed);
         } catch (IllegalArgumentException e) {
@@ -94,7 +102,7 @@ public class RequirementsService {
 
     @Transactional
     public Requirements setMajorCourseCompleted(long userId, int index, boolean completed) {
-        Requirements requirements = getRequirementsByUserId(userId);
+        Requirements requirements = lockRequirementsByUserId(userId);
         try {
             requirements.setMajorCourseAsCompleted(index, completed);
         } catch (IllegalArgumentException e) {

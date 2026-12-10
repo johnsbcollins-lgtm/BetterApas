@@ -26,6 +26,7 @@ async function handleAuth(event, path) {
     token = data.token;
     localStorage.setItem("token", token);
     event.target.reset();
+    location.hash = "welcome"; // always land on the welcome page after logging in
     await showApp();
   } catch (e) { showMessage(e.message); }
 }
@@ -35,6 +36,82 @@ function logout() {
   localStorage.removeItem("token");
   $("app-view").hidden = true;
   $("auth-view").hidden = false;
+  history.replaceState(null, "", location.pathname); // drop the #page from the URL
+}
+
+// ---- Pages: #welcome, #courses, #remaining ----
+const PAGES = ["welcome", "courses", "remaining"];
+
+function currentPage() {
+  const page = location.hash.slice(1);
+  return PAGES.includes(page) ? page : "welcome";
+}
+
+async function showPage() {
+  if (!token) return;
+  const page = currentPage();
+  showMessage("");
+  // remaining is built from fresh data, since checkboxes on the courses page save straight to the server
+  if (page === "remaining") {
+    try { renderRemaining(await api("/api/requirements")); } catch (e) { showMessage(e.message); }
+  }
+  PAGES.forEach((p) => { $("page-" + p).hidden = p !== page; });
+  window.scrollTo(0, 0);
+}
+
+// Course strings end with ": <credits>", e.g. "FINA 3001 – Finance Fundamentals: 3"
+function courseCredits(course) {
+  const match = /:\s*(\d+)\s*$/.exec(course);
+  return match ? Number(match[1]) : 0;
+}
+
+function renderRemaining(r) {
+  const container = $("remaining");
+  container.replaceChildren();
+
+  const groups = r.reqCourses.map((courses, cat) => ({
+    title: CATEGORY_NAMES[cat] || "Category " + (cat + 1),
+    left: courses.filter((_, i) => r.coursesCompleted[cat][i] !== 1),
+  }));
+  groups.push({
+    title: r.majorName + " Specific Courses",
+    left: r.majorCourses.filter((_, i) => r.majCoursesCompleted[i] !== 1),
+  });
+
+  const courseCount = groups.reduce((n, g) => n + g.left.length, 0);
+  const courseCreditSum = groups.reduce((n, g) => n + g.left.reduce((c, course) => c + courseCredits(course), 0), 0);
+
+  const summary = document.createElement("ul");
+  [
+    "Total credits remaining: " + r.remainingCredits,
+    "Elective credits remaining: " + r.courseElecCredits,
+    "Required courses left: " + courseCount + " (" + courseCreditSum + " credits)",
+  ].forEach((text) => {
+    const li = document.createElement("li");
+    li.textContent = text;
+    summary.append(li);
+  });
+  container.append(summary);
+
+  groups.forEach((g) => {
+    const heading = document.createElement("h3");
+    heading.textContent = g.title;
+    container.append(heading);
+    if (g.left.length === 0) {
+      const done = document.createElement("p");
+      done.className = "done";
+      done.textContent = "All done ✓";
+      container.append(done);
+      return;
+    }
+    const list = document.createElement("ul");
+    g.left.forEach((course) => {
+      const li = document.createElement("li");
+      li.textContent = course;
+      list.append(li);
+    });
+    container.append(list);
+  });
 }
 
 function checklist(title, courses, completed, onToggle) {
@@ -95,6 +172,7 @@ async function showApp() {
   renderRequirements(reqs);
   $("auth-view").hidden = true;
   $("app-view").hidden = false;
+  await showPage();
 }
 
 // Fill every major dropdown with the majors the backend supports
@@ -123,6 +201,7 @@ $("register-form").addEventListener("submit", (e) => handleAuth(e, "/api/auth/re
 $("logout").addEventListener("click", logout);
 $("credits-form").addEventListener("submit", saveCredits);
 $("major-select").addEventListener("change", changeMajor);
+window.addEventListener("hashchange", showPage);
 
 loadMajors()
   .then(() => { if (token) return showApp().catch((e) => { logout(); showMessage(e.message); }); })

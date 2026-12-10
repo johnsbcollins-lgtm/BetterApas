@@ -4,3 +4,5 @@ input, select, button { font: inherit; padding: .4rem; }
 fieldset { margin-bottom: 1rem; }
 label { display: block; }
 #message { color: #b00020; }
+#credits-form input { width: 6rem; margin-left: .5rem; }
+#credits-status { color: #2e7d32; }

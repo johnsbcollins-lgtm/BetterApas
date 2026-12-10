@@ -33,6 +33,13 @@
   <section id="app-view" hidden>
     <p>Logged in as <strong id="user-email"></strong> · <span id="major-name"></span>
       <button id="logout">Log out</button></p>
+    <!-- Credit counts are edited by hand; ticking courses doesn't change them -->
+    <form id="credits-form">
+      <h2>Credits</h2>
+      <label>Total credits remaining <input name="remainingCredits" type="number" min="0" max="999" required></label>
+      <label>Elective credits remaining <input name="electiveCredits" type="number" min="0" max="999" required></label>
+      <button>Save credits</button> <span id="credits-status"></span>
+    </form>
     <div id="requirements"></div>
   </section>
 

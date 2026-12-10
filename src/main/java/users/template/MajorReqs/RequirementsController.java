@@ -1,5 +1,9 @@
 package users.template.MajorReqs;
 
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotNull;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
@@ -11,14 +15,18 @@ public class RequirementsController {
     public record RequirementsResponse(String majorName,
                                        String[][] reqCourses, int[][] coursesCompleted,
                                        String[] majorCourses, int[] majCoursesCompleted,
-                                       int courseElecCredits) {
+                                       int courseElecCredits, int remainingCredits) {
         static RequirementsResponse from(Requirements r) {
             return new RequirementsResponse(r.getMajorName(),
                     r.getMajorReqCourses(), r.getCoursesCompleted(),
                     r.getMajorCourses(), r.getMajCoursesCompleted(),
-                    r.getCourseElecCredits());
+                    r.getCourseElecCredits(), r.getRemainingCredits());
         }
     }
+
+    //Body of PUT /api/requirements/credits
+    public record CreditsRequest(@NotNull @Min(0) @Max(999) Integer remainingCredits,
+                                 @NotNull @Min(0) @Max(999) Integer electiveCredits) {}
 
     private final RequirementsService requirementsService;
 
@@ -42,5 +50,12 @@ public class RequirementsController {
     public RequirementsResponse setMajorCourse(@AuthenticationPrincipal Long userId, @PathVariable int index,
                                                @RequestParam boolean completed) {
         return RequirementsResponse.from(requirementsService.setMajorCourseCompleted(userId, index, completed));
+    }
+
+    //Manually set the credit counts, e.g. {"remainingCredits": 104, "electiveCredits": 6}
+    @PutMapping("/credits")
+    public RequirementsResponse setCredits(@AuthenticationPrincipal Long userId, @Valid @RequestBody CreditsRequest request) {
+        return RequirementsResponse.from(requirementsService.setCredits(userId,
+                request.remainingCredits(), request.electiveCredits()));
     }
 }

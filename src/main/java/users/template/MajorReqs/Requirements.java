@@ -46,8 +46,15 @@ public class Requirements {
     @Transient
     private Major major;
     private int numMajCourses;
+    //elective credits this user still needs; starts at the major's requirement, then edited manually
     private int courseElecCredits;
-    public int remainingCredits;
+    //total credits this user still needs to graduate, edited manually.
+    //columnDefinition gives the column a default so it can be added to a table that already has rows
+    //(a plain int becomes "not null", which the database refuses to add to existing rows without a default)
+    @Column(nullable = false, columnDefinition = "integer default 120")
+    private int remainingCredits;
+    public static final int DEFAULT_TOTAL_CREDITS = 120;
+
     //JPA needs a no-arg constructor to create the object when it loads a row
     protected Requirements() {}
 
@@ -65,7 +72,7 @@ public class Requirements {
         for (int i = 0; i < reqCourses.length; i++) {
             coursesCompleted[i] = new int[reqCourses[i].length];
         }
-        remainingCredits = 120;
+        remainingCredits = DEFAULT_TOTAL_CREDITS;
 
         artsHumanity = false;
         bioScienceLab = false;
@@ -120,7 +127,17 @@ public class Requirements {
     public int getCourseElecCredits() {return courseElecCredits;}
     public String[][] getMajorReqCourses() {return major.getReqCourses();}
     public String[] getMajorCourses() {return major.getMajorCourses();}
-    public int getremainingCredits() {return remainingCredits;}
+    public int getRemainingCredits() {return remainingCredits;}
+
+    //Credit counts are only changed by hand (not by ticking course boxes). Never allowed below zero.
+    public void setRemainingCredits(int remainingCredits) {
+        if (remainingCredits < 0) throw new IllegalArgumentException("Remaining credits can't be negative");
+        this.remainingCredits = remainingCredits;
+    }
+    public void setCourseElecCredits(int courseElecCredits) {
+        if (courseElecCredits < 0) throw new IllegalArgumentException("Elective credits can't be negative");
+        this.courseElecCredits = courseElecCredits;
+    }
     public int[] getMajCoursesCompleted() {return majCoursesCompleted;}
     public void setCourseAsCompleted(int categoryIndex, int courseIndex, boolean completed){
         if (categoryIndex < 0 || categoryIndex >= coursesCompleted.length

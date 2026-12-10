@@ -34,18 +34,39 @@ public class RequirementsService {
     public int getCourseElecCredits(long userID){
         return getRequirementsByUserId(userID).getMajor().getCourseElecCredits();
     }
-    public int getremainingCredits(long userID){
-        return getRequirementsByUserId(userID).getremainingCredits();
+    public int getRemainingCredits(long userID){
+        return getRequirementsByUserId(userID).getRemainingCredits();
     }
-    public void updateRemainingCredits(long userID, int completedCredits){
+    //Subtract credits the user just completed from what they still need
+    @Transactional
+    public Requirements updateRemainingCredits(long userID, int completedCredits){
         Requirements requirements = getRequirementsByUserId(userID);
-        requirements.remainingCredits -= completedCredits;
-        requirementsRepository.save(requirements);
+        applyCredits(() -> requirements.setRemainingCredits(requirements.getRemainingCredits() - completedCredits));
+        return requirements;
     }
-    public void updateElectiveCredits(long userID, int completedCredits){
+    @Transactional
+    public Requirements updateElectiveCredits(long userID, int completedCredits){
         Requirements requirements = getRequirementsByUserId(userID);
-        requirements.remainingCredits -= completedCredits;
-        requirementsRepository.save(requirements);
+        applyCredits(() -> requirements.setCourseElecCredits(requirements.getCourseElecCredits() - completedCredits));
+        return requirements;
+    }
+    //Set both counts directly (what the frontend uses)
+    @Transactional
+    public Requirements setCredits(long userID, int remainingCredits, int electiveCredits){
+        Requirements requirements = getRequirementsByUserId(userID);
+        applyCredits(() -> {
+            requirements.setRemainingCredits(remainingCredits);
+            requirements.setCourseElecCredits(electiveCredits);
+        });
+        return requirements;
+    }
+    //turns "can't be negative" into a 400 response instead of a 500
+    private void applyCredits(Runnable change) {
+        try {
+            change.run();
+        } catch (IllegalArgumentException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage());
+        }
     }
 
     //@Transactional: the loaded entity is "managed", so changes to it are saved automatically at the end

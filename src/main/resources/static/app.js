@@ -64,9 +64,28 @@ function renderRequirements(r) {
   });
   container.append(checklist(r.majorName + " major courses", r.majorCourses, r.majCoursesCompleted,
     (i, done) => api(`/api/requirements/major-courses/${i}?completed=${done}`, { method: "PUT" })));
-  const electives = document.createElement("p");
-  electives.textContent = "Major elective credits required: " + r.courseElecCredits;
-  container.append(electives);
+  const form = $("credits-form");
+  form.remainingCredits.value = r.remainingCredits;
+  form.electiveCredits.value = r.courseElecCredits;
+}
+
+async function saveCredits(event) {
+  event.preventDefault();
+  showMessage("");
+  $("credits-status").textContent = "";
+  const form = event.target;
+  try {
+    const r = await api("/api/requirements/credits", {
+      method: "PUT",
+      body: JSON.stringify({
+        remainingCredits: Number(form.remainingCredits.value),
+        electiveCredits: Number(form.electiveCredits.value),
+      }),
+    });
+    form.remainingCredits.value = r.remainingCredits;
+    form.electiveCredits.value = r.courseElecCredits;
+    $("credits-status").textContent = "Saved";
+  } catch (e) { showMessage(e.message); }
 }
 
 async function showApp() {
@@ -80,5 +99,6 @@ async function showApp() {
 $("login-form").addEventListener("submit", (e) => handleAuth(e, "/api/auth/login"));
 $("register-form").addEventListener("submit", (e) => handleAuth(e, "/api/auth/register"));
 $("logout").addEventListener("click", logout);
+$("credits-form").addEventListener("submit", saveCredits);
 
 if (token) showApp().catch((e) => { logout(); showMessage(e.message); });

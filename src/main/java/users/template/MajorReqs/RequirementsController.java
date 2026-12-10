@@ -3,6 +3,7 @@ package users.template.MajorReqs;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
@@ -27,6 +28,8 @@ public class RequirementsController {
     //Body of PUT /api/requirements/credits
     public record CreditsRequest(@NotNull @Min(0) @Max(999) Integer remainingCredits,
                                  @NotNull @Min(0) @Max(999) Integer electiveCredits) {}
+
+    public record MajorRequest(@NotBlank String major) {}
 
     private final RequirementsService requirementsService;
 
@@ -57,5 +60,11 @@ public class RequirementsController {
     public RequirementsResponse setCredits(@AuthenticationPrincipal Long userId, @Valid @RequestBody CreditsRequest request) {
         return RequirementsResponse.from(requirementsService.setCredits(userId,
                 request.remainingCredits(), request.electiveCredits()));
+    }
+
+    //Switch the logged-in user's major (resets course progress), e.g. {"major": "Finance"}
+    @PutMapping("/major")
+    public RequirementsResponse changeMajor(@AuthenticationPrincipal Long userId, @Valid @RequestBody MajorRequest request) {
+        return RequirementsResponse.from(requirementsService.changeMajor(userId, request.major()));
     }
 }

@@ -5,6 +5,7 @@ import users.template.UserFolder.User;
 import jakarta.persistence.*;
 
 import java.util.HashMap;
+import java.util.List;
 @Entity
 @Table(name = "requirements")
 public class Requirements {
@@ -61,17 +62,7 @@ public class Requirements {
     public Requirements(String majorName, User user) {
 
         this.user = user;
-        this.majorName = majorName;
-        loadMajor();
-        numMajCourses = major.getNumMajCourses();
-        majCoursesCompleted = new int[numMajCourses];
-        courseElecCredits = major.getCourseElecCredits();
-        //one row per category, each sized to that category's course list (the lists are different lengths)
-        String[][] reqCourses = major.getReqCourses();
-        coursesCompleted = new int[reqCourses.length][];
-        for (int i = 0; i < reqCourses.length; i++) {
-            coursesCompleted[i] = new int[reqCourses[i].length];
-        }
+        changeMajor(majorName);
         remainingCredits = DEFAULT_TOTAL_CREDITS;
 
         artsHumanity = false;
@@ -156,11 +147,41 @@ public class Requirements {
     //@PostLoad runs after JPA loads this row, so the transient Major object is rebuilt every time
     @PostLoad
     private void loadMajor() {
-        majorMap = new HashMap<>();
-        majorMap.put("Finance", new FinanceMajor());
+        majorMap = buildMajorMap();
         major = majorMap.get(majorName);
         if (major == null) {
             throw new IllegalArgumentException("Unknown major: " + majorName);
+        }
+    }
+
+    //The one place supported majors are listed. Add new majors here.
+    private static HashMap<String, Major> buildMajorMap() {
+        HashMap<String, Major> map = new HashMap<>();
+        map.put("Finance", new FinanceMajor());
+        return map;
+    }
+
+    //Names of the majors the app supports, alphabetically (used by the frontend's dropdowns)
+    public static List<String> supportedMajors() {
+        return buildMajorMap().keySet().stream().sorted().toList();
+    }
+
+    //Switch to a different major. Course progress is reset (the course lists are different), and elective
+    //credits reset to the new major's requirement. Total remaining credits are left alone.
+    public void changeMajor(String newMajorName) {
+        if (!buildMajorMap().containsKey(newMajorName)) {
+            throw new IllegalArgumentException("Unknown major: " + newMajorName);
+        }
+        majorName = newMajorName;
+        loadMajor();
+        numMajCourses = major.getNumMajCourses();
+        majCoursesCompleted = new int[numMajCourses];
+        courseElecCredits = major.getCourseElecCredits();
+        //one row per category, each sized to that category's course list (the lists are different lengths)
+        String[][] reqCourses = major.getReqCourses();
+        coursesCompleted = new int[reqCourses.length][];
+        for (int i = 0; i < reqCourses.length; i++) {
+            coursesCompleted[i] = new int[reqCourses[i].length];
         }
     }
 }

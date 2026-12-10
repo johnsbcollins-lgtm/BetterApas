@@ -22,17 +22,17 @@
       <h2>Create account</h2>
       <input name="email" type="email" placeholder="Email" required>
       <input name="password" type="password" placeholder="Password (8+ characters)" minlength="8" required>
-      <select name="major" required>
-        <option value="Finance">Finance</option>
-      </select>
+      <!-- options are filled in from GET /api/majors -->
+      <select name="major" class="major-select" required></select>
       <button>Create account</button>
     </form>
   </section>
 
   <!-- Shown when logged in -->
   <section id="app-view" hidden>
-    <p>Logged in as <strong id="user-email"></strong> · <span id="major-name"></span>
-      <button id="logout">Log out</button></p>
+    <p>Logged in as <strong id="user-email"></strong> <button id="logout">Log out</button></p>
+    <p><label>Major
+      <select id="major-select" class="major-select"></select></label></p>
     <!-- Credit counts are edited by hand; ticking courses doesn't change them -->
     <form id="credits-form">
       <h2>Credits</h2>

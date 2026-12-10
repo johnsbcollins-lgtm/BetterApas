@@ -2,7 +2,7 @@
 const $ = (id) => document.getElementById(id);
 let token = localStorage.getItem("token");
 
-const CATEGORY_NAMES = ["Business prerequisites", "Maroon block", "Gold block", "Additional coursework"];
+const CATEGORY_NAMES = ["Prerequisites", "College Courses 1", "College Courses 2", "Additional CourseWork"];
 
 async function api(path, options = {}) {
   const headers = { "Content-Type": "application/json" };
@@ -55,14 +55,15 @@ function checklist(title, courses, completed, onToggle) {
 }
 
 function renderRequirements(r) {
-  $("major-name").textContent = r.majorName + " major";
+  $("major-select").value = r.majorName;
+  $("major-select").dataset.current = r.majorName;
   const container = $("requirements");
   container.replaceChildren();
   r.reqCourses.forEach((courses, cat) => {
     container.append(checklist(CATEGORY_NAMES[cat] || "Category " + (cat + 1), courses, r.coursesCompleted[cat],
       (i, done) => api(`/api/requirements/courses/${cat}/${i}?completed=${done}`, { method: "PUT" })));
   });
-  container.append(checklist(r.majorName + " major courses", r.majorCourses, r.majCoursesCompleted,
+  container.append(checklist(r.majorName + " Specific Courses", r.majorCourses, r.majCoursesCompleted,
     (i, done) => api(`/api/requirements/major-courses/${i}?completed=${done}`, { method: "PUT" })));
   const form = $("credits-form");
   form.remainingCredits.value = r.remainingCredits;
@@ -96,9 +97,33 @@ async function showApp() {
   $("app-view").hidden = false;
 }
 
+// Fill every major dropdown with the majors the backend supports
+async function loadMajors() {
+  const majors = await api("/api/majors");
+  document.querySelectorAll(".major-select").forEach((select) => {
+    select.replaceChildren(...majors.map((m) => new Option(m, m)));
+  });
+}
+
+async function changeMajor(event) {
+  const select = event.target;
+  const previous = select.dataset.current;
+  if (!confirm("Switch to " + select.value + "? Your course checkmarks and elective credits will reset.")) {
+    select.value = previous;
+    return;
+  }
+  showMessage("");
+  try {
+    renderRequirements(await api("/api/requirements/major", { method: "PUT", body: JSON.stringify({ major: select.value }) }));
+  } catch (e) { select.value = previous; showMessage(e.message); }
+}
+
 $("login-form").addEventListener("submit", (e) => handleAuth(e, "/api/auth/login"));
 $("register-form").addEventListener("submit", (e) => handleAuth(e, "/api/auth/register"));
 $("logout").addEventListener("click", logout);
 $("credits-form").addEventListener("submit", saveCredits);
+$("major-select").addEventListener("change", changeMajor);
 
-if (token) showApp().catch((e) => { logout(); showMessage(e.message); });
+loadMajors()
+  .then(() => { if (token) return showApp().catch((e) => { logout(); showMessage(e.message); }); })
+  .catch((e) => showMessage("Couldn't load majors: " + e.message));

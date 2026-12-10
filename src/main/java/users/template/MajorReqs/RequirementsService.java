@@ -50,6 +50,17 @@ public class RequirementsService {
         applyCredits(() -> requirements.setCourseElecCredits(requirements.getCourseElecCredits() - completedCredits));
         return requirements;
     }
+    @Transactional
+    public Requirements changeMajor(long userID, String newMajor){
+        Requirements requirements = getRequirementsByUserId(userID);
+        try {
+            requirements.changeMajor(newMajor);
+        } catch (IllegalArgumentException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage());
+        }
+        return requirements;
+    }
+
     //Set both counts directly (what the frontend uses)
     @Transactional
     public Requirements setCredits(long userID, int remainingCredits, int electiveCredits){

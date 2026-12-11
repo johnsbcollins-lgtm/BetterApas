@@ -3,6 +3,8 @@ package users.template.MajorReqs;
 import org.junit.jupiter.api.Test;
 import users.template.MajorReqs.CLAMajors.CLAMajor;
 import users.template.MajorReqs.CSEMajors.MechanicalEngineeringMajor;
+import users.template.MajorReqs.CSEMajors.ChemicalEngineeringMajor;
+import users.template.MajorReqs.CFANSMajors.AppliedEconomicsMajor;
 import users.template.MajorReqs.CarlsonMajors.AccountingMajor;
 import users.template.MajorReqs.CarlsonMajors.FinanceMajor;
 
@@ -17,7 +19,8 @@ class PrerequisitesTest {
     @Test
     void everyListedCourseHasPrerequisiteEntry() {
         List<String> missing = new ArrayList<>();
-        for (Major major : List.of(new FinanceMajor(), new AccountingMajor(), new MechanicalEngineeringMajor(), new CLAMajor())) {
+        for (Major major : List.of(new FinanceMajor(), new AccountingMajor(), new MechanicalEngineeringMajor(), new CLAMajor(),
+                new ChemicalEngineeringMajor(), new AppliedEconomicsMajor())) {
             for (String[] category : major.getReqCourses())
                 for (String course : category) if (!Prerequisites.isKnown(course)) missing.add(course);
             for (String course : major.getMajorCourses()) if (!Prerequisites.isKnown(course)) missing.add(course);

@@ -82,7 +82,7 @@ function logout() {
 }
 
 // ---- Pages: #welcome, #courses, #remaining ----
-const PAGES = ["welcome", "courses", "remaining", "ap"];
+const PAGES = ["welcome", "courses", "remaining", "next", "ap"];
 let previousPage = "welcome"; // where the AP page's Back link goes
 
 function currentPage() {
@@ -95,8 +95,11 @@ async function showPage() {
   const page = currentPage();
   showMessage("");
   // remaining is built from fresh data, since the courses page saves straight to the server
-  if (page === "remaining") {
-    try { renderRemaining(await api("/api/requirements")); } catch (e) { showMessage(e.message); }
+  if (page === "remaining" || page === "next") {
+    try {
+      const r = await api("/api/requirements");
+      if (page === "remaining") renderRemaining(r); else renderNext(r);
+    } catch (e) { showMessage(e.message); }
   }
   if (page === "ap") renderAp();
   const shown = PAGES.find((p) => !$("page-" + p).hidden);
@@ -312,6 +315,56 @@ function renderRemaining(r) {
   listSection("Diversified Core", r.diversifiedCore.filter((i) => !i.completed).map((i) => i.label));
   listSection("Thematic Core", r.thematicCoreComplete ? [] : thematicNeeds(r));
   listSection("Writing Intensive", r.writingRequirements.filter((i) => !i.completed).map((i) => i.label));
+}
+
+// ---- Potential Classes For Next Semester page ----
+
+// Every required course in the user's lists, with its group, prerequisites and checkbox states
+function allCourses(r) {
+  const courses = [];
+  r.reqCourses.forEach((list, cat) => list.forEach((name, i) => courses.push({
+    group: categoryName(r, cat), name, prereq: r.reqPrereqs[cat][i],
+    taken: r.coursesCompleted[cat][i] === 1, prereqDone: r.prereqsCompleted[cat][i] === 1,
+  })));
+  r.majorCourses.forEach((name, i) => courses.push({
+    group: r.majorName + " Specific Courses", name, prereq: r.majorPrereqs[i],
+    taken: r.majCoursesCompleted[i] === 1, prereqDone: r.majPrereqsCompleted[i] === 1,
+  }));
+  return courses;
+}
+
+// Not taken yet, and prerequisites either done or none
+function renderNext(r) {
+  const container = $("next-classes");
+  container.replaceChildren();
+  const remaining = allCourses(r).filter((c) => !c.taken);
+  const ready = remaining.filter((c) => !c.prereq || c.prereqDone);
+  const credits = ready.reduce((sum, c) => sum + Number((c.name.match(/:\s*(\d+)\s*$/) || [0, 0])[1]), 0);
+
+  const summary = el("ul");
+  [
+    ready.length + " class" + (ready.length === 1 ? "" : "es") + " you can take (" + credits + " credits)",
+    (remaining.length - ready.length) + " more still waiting on prerequisites",
+  ].forEach((text) => summary.append(el("li", text)));
+  container.append(summary);
+
+  if (ready.length === 0) {
+    container.append(el("p", remaining.length === 0
+      ? "You've checked off every required course ✓"
+      : "None yet. On the courses page, check \"Done\" next to the prerequisites you've completed.", "muted"));
+    return;
+  }
+  // grouped in the same order as the courses page
+  [...new Set(ready.map((c) => c.group))].forEach((group) => {
+    container.append(el("h3", group));
+    const list = el("ul");
+    ready.filter((c) => c.group === group).forEach((c) => {
+      const li = el("li", c.name);
+      li.append(el("div", c.prereq ? "Prerequisites: " + c.prereq + " ✓" : "No prerequisites", "prereq-flag"));
+      list.append(li);
+    });
+    container.append(list);
+  });
 }
 
 async function showApp() {

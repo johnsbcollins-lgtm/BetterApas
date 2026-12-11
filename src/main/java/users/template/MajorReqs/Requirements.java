@@ -3,6 +3,9 @@ package users.template.MajorReqs;
 import users.template.MajorReqs.CLAMajors.CLAMajor;
 import users.template.MajorReqs.CSEMajors.CSEMajor;
 import users.template.MajorReqs.CSEMajors.MechanicalEngineeringMajor;
+import users.template.MajorReqs.CSEMajors.ChemicalEngineeringMajor;
+import users.template.MajorReqs.CFANSMajors.AppliedEconomicsMajor;
+import users.template.MajorReqs.CFANSMajors.CFANSMajor;
 import users.template.MajorReqs.CarlsonMajors.AccountingMajor;
 import users.template.MajorReqs.CarlsonMajors.CarlsonMajor;
 import users.template.MajorReqs.CarlsonMajors.FinanceMajor;
@@ -376,6 +379,8 @@ public class Requirements {
         map.put("Finance", new FinanceMajor());
         map.put("Accounting", new AccountingMajor());
         map.put("Mechanical Engineering", new MechanicalEngineeringMajor());
+        map.put("Chemical Engineering", new ChemicalEngineeringMajor());
+        map.put("Applied Economics", new AppliedEconomicsMajor());
         return map;
     }
 
@@ -386,7 +391,7 @@ public class Requirements {
 
     //The colleges the app knows about, as their college-wide base classes. A college can have no majors yet.
     private static List<Major> colleges() {
-        return List.of(new CarlsonMajor(), new CSEMajor(), new CLAMajor());
+        return List.of(new CarlsonMajor(), new CSEMajor(), new CLAMajor(), new CFANSMajor());
     }
 
     public record CollegeInfo(String name, String fullName, List<String> majors) {}

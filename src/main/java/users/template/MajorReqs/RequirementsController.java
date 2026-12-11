@@ -44,6 +44,19 @@ public class RequirementsController {
         return requirementsService.setMajorCourseCompleted(userId, index, completed);
     }
 
+    //"I've done the prerequisites for this course" box, e.g. PUT /api/requirements/prereqs/1/0?completed=true
+    @PutMapping("/prereqs/{category}/{index}")
+    public RequirementsView setPrereqs(@AuthenticationPrincipal Long userId, @PathVariable int category,
+                                       @PathVariable int index, @RequestParam boolean completed) {
+        return requirementsService.setPrereqsCompleted(userId, category, index, completed);
+    }
+
+    @PutMapping("/major-prereqs/{index}")
+    public RequirementsView setMajorPrereqs(@AuthenticationPrincipal Long userId, @PathVariable int index,
+                                            @RequestParam boolean completed) {
+        return requirementsService.setMajorPrereqsCompleted(userId, index, completed);
+    }
+
     //Liberal Education ticks (no credits): diversified core, thematic core, writing.
     //e.g. PUT /api/requirements/gen-ed/racePowJust?completed=true
     @PutMapping("/gen-ed/{key}")

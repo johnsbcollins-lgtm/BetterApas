@@ -24,3 +24,9 @@ a.button.secondary:hover { background: #f6e9ec; }
 .ap-table th { background: #f3f3f3; }
 .ap-table td.score, .ap-table td.credits { white-space: nowrap; }
 .table-wrap { overflow-x: auto; }
+
+/* prerequisites line under each course */
+.course { margin-bottom: .45rem; }
+.prereq { margin: .1rem 0 0 1.6rem; font-size: .85rem; color: #555; }
+.prereq label { display: inline; margin-left: .5rem; color: #333; white-space: nowrap; }
+.prereq-flag { font-size: .85rem; color: #555; }

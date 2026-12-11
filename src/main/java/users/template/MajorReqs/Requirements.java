@@ -2,6 +2,8 @@ package users.template.MajorReqs;
 
 import users.template.MajorReqs.CLAMajors.CLAMajor;
 import users.template.MajorReqs.CSEMajors.CSEMajor;
+import users.template.MajorReqs.CSEMajors.MechanicalEngineeringMajor;
+import users.template.MajorReqs.CarlsonMajors.AccountingMajor;
 import users.template.MajorReqs.CarlsonMajors.CarlsonMajor;
 import users.template.MajorReqs.CarlsonMajors.FinanceMajor;
 import users.template.UserFolder.User;
@@ -54,6 +56,14 @@ public class Requirements {
     @Convert(converter = IntArrayConverters.Array.class)
     @Column(length = 1000)
     private int[] majCoursesCompleted;
+    //"I've done the prerequisites" checkboxes, same shape as the two arrays above (1 = checked).
+    //Nullable so the columns can be added to existing rows; fitPrereqArrays() fills them in after loading.
+    @Convert(converter = IntArrayConverters.Matrix.class)
+    @Column(length = 1000)
+    private int[][] prereqsCompleted;
+    @Convert(converter = IntArrayConverters.Array.class)
+    @Column(length = 1000)
+    private int[] majPrereqsCompleted;
     //@Transient = not saved to the database. The Major object is rebuilt from majorName after loading.
     @Transient
     private HashMap<String, Major> majorMap;
@@ -264,6 +274,77 @@ public class Requirements {
         this.courseElecCredits = courseElecCredits;
     }
     public int[] getMajCoursesCompleted() {return majCoursesCompleted;}
+
+    //---- Prerequisites ----
+    //Prerequisite text for each course, same shape as the course lists ("" = none listed in the catalog)
+    public String[][] getReqPrereqs() {
+        String[][] reqCourses = major.getReqCourses();
+        String[][] result = new String[reqCourses.length][];
+        for (int i = 0; i < reqCourses.length; i++) {
+            result[i] = java.util.Arrays.stream(reqCourses[i]).map(Prerequisites::of).toArray(String[]::new);
+        }
+        return result;
+    }
+    public String[] getMajorPrereqs() {
+        return java.util.Arrays.stream(major.getMajorCourses()).map(Prerequisites::of).toArray(String[]::new);
+    }
+    public int[][] getPrereqsCompleted() {return prereqsCompleted;}
+    public int[] getMajPrereqsCompleted() {return majPrereqsCompleted;}
+    public void setPrereqsCompleted(int categoryIndex, int courseIndex, boolean completed) {
+        if (categoryIndex < 0 || categoryIndex >= prereqsCompleted.length
+                || courseIndex < 0 || courseIndex >= prereqsCompleted[categoryIndex].length) {
+            throw new IllegalArgumentException("No such course");
+        }
+        if (Prerequisites.of(major.getReqCourses()[categoryIndex][courseIndex]).isEmpty()) {
+            throw new IllegalArgumentException("This course has no prerequisites");
+        }
+        prereqsCompleted[categoryIndex][courseIndex] = completed ? 1 : 0;
+    }
+    public void setMajorPrereqsCompleted(int courseIndex, boolean completed) {
+        if (courseIndex < 0 || courseIndex >= majPrereqsCompleted.length) {
+            throw new IllegalArgumentException("No such course");
+        }
+        if (Prerequisites.of(major.getMajorCourses()[courseIndex]).isEmpty()) {
+            throw new IllegalArgumentException("This course has no prerequisites");
+        }
+        majPrereqsCompleted[courseIndex] = completed ? 1 : 0;
+    }
+    //How many courses have prerequisites, and how many of those are checked as done
+    public int prereqCoursesTotal() {
+        int total = 0;
+        for (String[] category : getReqPrereqs()) for (String p : category) if (!p.isEmpty()) total++;
+        for (String p : getMajorPrereqs()) if (!p.isEmpty()) total++;
+        return total;
+    }
+    public int prereqCoursesDone() {
+        int done = 0;
+        String[][] reqPrereqs = getReqPrereqs();
+        for (int cat = 0; cat < reqPrereqs.length; cat++)
+            for (int i = 0; i < reqPrereqs[cat].length; i++)
+                if (!reqPrereqs[cat][i].isEmpty() && prereqsCompleted[cat][i] == 1) done++;
+        String[] majorPrereqs = getMajorPrereqs();
+        for (int i = 0; i < majorPrereqs.length; i++)
+            if (!majorPrereqs[i].isEmpty() && majPrereqsCompleted[i] == 1) done++;
+        return done;
+    }
+    //Makes the prerequisite arrays match the course lists, keeping any boxes already checked.
+    //Needed for rows saved before prerequisites existed (columns are null) and if a course list grows.
+    private void fitPrereqArrays() {
+        String[][] reqCourses = major.getReqCourses();
+        int[][] fitted = new int[reqCourses.length][];
+        for (int i = 0; i < reqCourses.length; i++) {
+            fitted[i] = new int[reqCourses[i].length];
+            if (prereqsCompleted != null && i < prereqsCompleted.length) {
+                System.arraycopy(prereqsCompleted[i], 0, fitted[i], 0, Math.min(fitted[i].length, prereqsCompleted[i].length));
+            }
+        }
+        prereqsCompleted = fitted;
+        int[] fittedMajor = new int[major.getMajorCourses().length];
+        if (majPrereqsCompleted != null) {
+            System.arraycopy(majPrereqsCompleted, 0, fittedMajor, 0, Math.min(fittedMajor.length, majPrereqsCompleted.length));
+        }
+        majPrereqsCompleted = fittedMajor;
+    }
     public void setCourseAsCompleted(int categoryIndex, int courseIndex, boolean completed){
         if (categoryIndex < 0 || categoryIndex >= coursesCompleted.length
                 || courseIndex < 0 || courseIndex >= coursesCompleted[categoryIndex].length) {
@@ -286,12 +367,15 @@ public class Requirements {
         if (major == null) {
             throw new IllegalArgumentException("Unknown major: " + majorName);
         }
+        fitPrereqArrays();
     }
 
     //The one place supported majors are listed. Add new majors here.
     private static HashMap<String, Major> buildMajorMap() {
         HashMap<String, Major> map = new HashMap<>();
         map.put("Finance", new FinanceMajor());
+        map.put("Accounting", new AccountingMajor());
+        map.put("Mechanical Engineering", new MechanicalEngineeringMajor());
         return map;
     }
 
@@ -336,5 +420,9 @@ public class Requirements {
         for (int i = 0; i < reqCourses.length; i++) {
             coursesCompleted[i] = new int[reqCourses[i].length];
         }
+        //prerequisite checkboxes start over too
+        prereqsCompleted = null;
+        majPrereqsCompleted = null;
+        fitPrereqArrays();
     }
 }

@@ -107,22 +107,40 @@ async function showPage() {
 
 // ---- Courses page ----
 
-// A fieldset of checkboxes. items: [{label, completed}]. onToggle(index, checked) must return a promise;
-// if it fails the box is flipped back.
-function checklist(title, items, onToggle) {
+// A checkbox that saves when clicked. onToggle(checked) must return a promise; if it fails the box is flipped back.
+function saveBox(checked, onToggle) {
+  const box = el("input");
+  box.type = "checkbox";
+  box.checked = checked;
+  box.addEventListener("change", () => {
+    showMessage("");
+    onToggle(box.checked).catch((e) => { box.checked = !box.checked; showMessage(e.message); });
+  });
+  return box;
+}
+
+// A fieldset of checkboxes. items: [{label, completed}]. onToggle(index, checked) must return a promise.
+// Courses can also have prereq (text, "" = none) and prereqDone; then a prerequisites line with its own
+// "Done" box is shown under the course, saved through onPrereqToggle(index, checked).
+function checklist(title, items, onToggle, onPrereqToggle) {
   const fieldset = el("fieldset");
   fieldset.append(el("legend", title));
   items.forEach((item, i) => {
     const label = el("label");
-    const box = el("input");
-    box.type = "checkbox";
-    box.checked = item.completed;
-    box.addEventListener("change", () => {
-      showMessage("");
-      onToggle(i, box.checked).catch((e) => { box.checked = !box.checked; showMessage(e.message); });
-    });
-    label.append(box, " " + item.label);
-    fieldset.append(label);
+    label.append(saveBox(item.completed, (done) => onToggle(i, done)), " " + item.label);
+    if (item.prereq === undefined) { fieldset.append(label); return; }
+
+    const course = el("div", "", "course");
+    const prereq = el("div", "", "prereq");
+    if (item.prereq) {
+      const doneLabel = el("label");
+      doneLabel.append(saveBox(item.prereqDone, (done) => onPrereqToggle(i, done)), " Done");
+      prereq.append("Prerequisites: " + item.prereq, doneLabel);
+    } else {
+      prereq.append("Prerequisites: none");
+    }
+    course.append(label, prereq);
+    fieldset.append(course);
   });
   return fieldset;
 }
@@ -135,13 +153,21 @@ function renderCourses(r) {
   const container = $("requirements");
   container.replaceChildren();
   r.reqCourses.forEach((courses, cat) => {
-    const items = courses.map((label, i) => ({ label, completed: r.coursesCompleted[cat][i] === 1 }));
+    const items = courses.map((label, i) => ({
+      label, completed: r.coursesCompleted[cat][i] === 1,
+      prereq: r.reqPrereqs[cat][i], prereqDone: r.prereqsCompleted[cat][i] === 1,
+    }));
     container.append(checklist(categoryName(r, cat), items,
-      (i, done) => save(`/api/requirements/courses/${cat}/${i}?completed=${done}`, "PUT")));
+      (i, done) => save(`/api/requirements/courses/${cat}/${i}?completed=${done}`, "PUT"),
+      (i, done) => save(`/api/requirements/prereqs/${cat}/${i}?completed=${done}`, "PUT")));
   });
-  const majorItems = r.majorCourses.map((label, i) => ({ label, completed: r.majCoursesCompleted[i] === 1 }));
+  const majorItems = r.majorCourses.map((label, i) => ({
+    label, completed: r.majCoursesCompleted[i] === 1,
+    prereq: r.majorPrereqs[i], prereqDone: r.majPrereqsCompleted[i] === 1,
+  }));
   container.append(checklist(r.majorName + " Specific Courses", majorItems,
-    (i, done) => save(`/api/requirements/major-courses/${i}?completed=${done}`, "PUT")));
+    (i, done) => save(`/api/requirements/major-courses/${i}?completed=${done}`, "PUT"),
+    (i, done) => save(`/api/requirements/major-prereqs/${i}?completed=${done}`, "PUT")));
 
   const genEd = $("gen-ed");
   genEd.replaceChildren();
@@ -187,6 +213,8 @@ function renderSummary(r) {
     "Earned: " + r.checkedCourseCredits + " from checked courses · " +
     r.otherClassCredits + " from other classes · " +
     r.transferCredits + " transfer/PSEO/AP";
+  $("prereq-status").textContent =
+    "Prerequisites done for " + r.prereqCoursesDone + " of " + r.prereqCoursesTotal + " courses that have them.";
 
   const list = $("taken-courses");
   list.replaceChildren();
@@ -246,13 +274,17 @@ function renderRemaining(r) {
   const container = $("remaining");
   container.replaceChildren();
 
+  // Each course still to take, marked with whether its prerequisites are done
+  const ready = (prereq, done) => !prereq ? "no prerequisites" : done ? "prerequisites done ✓" : "prerequisites not done yet";
   const groups = r.reqCourses.map((courses, cat) => ({
     title: categoryName(r, cat),
-    left: courses.filter((_, i) => r.coursesCompleted[cat][i] !== 1),
+    left: courses.map((c, i) => ({ c, i })).filter(({ i }) => r.coursesCompleted[cat][i] !== 1)
+      .map(({ c, i }) => c + " — " + ready(r.reqPrereqs[cat][i], r.prereqsCompleted[cat][i] === 1)),
   }));
   groups.push({
     title: r.majorName + " Specific Courses",
-    left: r.majorCourses.filter((_, i) => r.majCoursesCompleted[i] !== 1),
+    left: r.majorCourses.map((c, i) => ({ c, i })).filter(({ i }) => r.majCoursesCompleted[i] !== 1)
+      .map(({ c, i }) => c + " — " + ready(r.majorPrereqs[i], r.majPrereqsCompleted[i] === 1)),
   });
 
   const courseCount = groups.reduce((n, g) => n + g.left.length, 0);
@@ -262,6 +294,7 @@ function renderRemaining(r) {
     "Total credits remaining: " + r.remainingCredits + " of " + r.totalCreditsRequired,
     "Elective credits remaining: " + r.courseElecCredits,
     "Required major courses left: " + courseCount,
+    "Prerequisites done: " + r.prereqCoursesDone + " of " + r.prereqCoursesTotal + " courses that have them",
   ].forEach((text) => summary.append(el("li", text)));
   container.append(summary);
 

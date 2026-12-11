@@ -9,6 +9,10 @@ public record RequirementsView(
         String[] categoryNames,
         String[][] reqCourses, int[][] coursesCompleted,
         String[] majorCourses, int[] majCoursesCompleted,
+        //prerequisite text per course ("" = none) and the "prerequisites done" checkboxes, same shapes as above
+        String[][] reqPrereqs, int[][] prereqsCompleted,
+        String[] majorPrereqs, int[] majPrereqsCompleted,
+        int prereqCoursesDone, int prereqCoursesTotal,
         int courseElecCredits,
         //credit breakdown: remainingCredits = totalCreditsRequired - (checked + other classes + transfer), min 0
         int totalCreditsRequired, int remainingCredits,

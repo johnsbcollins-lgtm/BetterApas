@@ -32,6 +32,9 @@ public class RequirementsService {
                 r.getMajor().getCollegeName(), r.getMajor().getCollegeFullName(), r.getMajor().getCategoryNames(),
                 r.getMajorReqCourses(), r.getCoursesCompleted(),
                 r.getMajorCourses(), r.getMajCoursesCompleted(),
+                r.getReqPrereqs(), r.getPrereqsCompleted(),
+                r.getMajorPrereqs(), r.getMajPrereqsCompleted(),
+                r.prereqCoursesDone(), r.prereqCoursesTotal(),
                 r.getCourseElecCredits(),
                 Requirements.DEFAULT_TOTAL_CREDITS, r.calculateRemainingCredits(otherClassCredits),
                 r.checkedCourseCredits(), otherClassCredits, r.getTransferCredits(),
@@ -62,6 +65,15 @@ public class RequirementsService {
     @Transactional
     public RequirementsView setMajorCourseCompleted(long userId, int index, boolean completed) {
         return change(userId, r -> r.setMajorCourseAsCompleted(index, completed));
+    }
+    //"I've done the prerequisites" boxes; they don't change any credit numbers
+    @Transactional
+    public RequirementsView setPrereqsCompleted(long userId, int category, int index, boolean completed) {
+        return change(userId, r -> r.setPrereqsCompleted(category, index, completed));
+    }
+    @Transactional
+    public RequirementsView setMajorPrereqsCompleted(long userId, int index, boolean completed) {
+        return change(userId, r -> r.setMajorPrereqsCompleted(index, completed));
     }
     @Transactional
     public RequirementsView setGenEd(long userId, String key, boolean completed) {

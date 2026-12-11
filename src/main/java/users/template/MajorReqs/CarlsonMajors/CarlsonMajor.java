@@ -46,4 +46,14 @@ public class CarlsonMajor implements Major {
     public int getCourseElecCredits() {
         return courseElecCredits;
     }
+    public String getCollegeName() {
+        return "Carlson";
+    }
+    public String getCollegeFullName() {
+        return "Carlson School of Management";
+    }
+    //Headings for the 4 arrays in reqCourses (prereqs, maroon block, gold block, additional coursework)
+    public String[] getCategoryNames() {
+        return new String[]{"Prerequisites", "Carlson Required Classes 1", "Carlson Required Classes 2", "Additional Coursework"};
+    }
 }

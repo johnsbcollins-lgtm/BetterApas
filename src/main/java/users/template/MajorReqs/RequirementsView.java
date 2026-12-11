@@ -4,7 +4,9 @@ import java.util.List;
 
 //What the API sends to the frontend: a plain snapshot, instead of the entity (which links to User)
 public record RequirementsView(
-        String majorName,
+        String majorName, String collegeName, String collegeFullName,
+        //one heading per reqCourses array, e.g. "Carlson Required Classes 1"
+        String[] categoryNames,
         String[][] reqCourses, int[][] coursesCompleted,
         String[] majorCourses, int[] majCoursesCompleted,
         int courseElecCredits,

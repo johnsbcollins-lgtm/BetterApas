@@ -16,3 +16,11 @@ a.button:hover { background: #5a0013; }
 .status { color: #2e7d32; }
 .requirement-status { font-size: .9rem; margin: .25rem 0 0; }
 #taken-courses li button { margin-left: .5rem; padding: .1rem .5rem; }
+a.button.secondary { background: #fff; color: #7a0019; border: 1px solid #7a0019; margin-left: .5rem; }
+a.button.secondary:hover { background: #f6e9ec; }
+#college-select, #major-select { margin: 0 1rem 0 .25rem; }
+.ap-table { border-collapse: collapse; width: 100%; font-size: .9rem; }
+.ap-table th, .ap-table td { border: 1px solid #ccc; padding: .35rem .5rem; text-align: left; vertical-align: top; }
+.ap-table th { background: #f3f3f3; }
+.ap-table td.score, .ap-table td.credits { white-space: nowrap; }
+.table-wrap { overflow-x: auto; }

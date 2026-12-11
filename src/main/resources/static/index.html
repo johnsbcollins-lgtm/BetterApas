@@ -22,8 +22,9 @@
       <h2>Create account</h2>
       <input name="email" type="email" placeholder="Email" required>
       <input name="password" type="password" placeholder="Password (8+ characters)" minlength="8" required>
-      <!-- options are filled in from GET /api/majors -->
-      <select name="major" class="major-select" required></select>
+      <!-- options are filled in from GET /api/colleges: pick a college, then one of its majors -->
+      <label>College <select name="college" id="register-college" class="college-select" required></select></label>
+      <label>Major <select name="major" id="register-major" required></select></label>
       <button>Create account</button>
     </form>
   </section>
@@ -43,15 +44,17 @@
         <li><strong>See what's left:</strong> a summary of the courses you still have to take and the credits remaining.</li>
       </ol>
       <p>Your progress is saved to your account, so it's there the next time you log in.</p>
-      <p><a class="button" href="#courses">Go to my courses</a></p>
+      <p><a class="button" href="#courses">Go to my courses</a>
+        <a class="button secondary" href="#ap">How AP scores count at the U</a></p>
     </section>
 
     <!-- Page 2: courses (#courses), where the user records what they've taken -->
     <section id="page-courses" class="page" hidden>
     <p><a href="#welcome">&larr; Back to welcome</a></p>
     <h2>My courses</h2>
-    <p><label>Major
-      <select id="major-select" class="major-select"></select></label></p>
+    <p><label>College <select id="college-select" class="college-select"></select></label>
+      <label>Major <select id="major-select"></select></label>
+      <span id="major-note" class="muted"></span></p>
     <h2>Credits</h2>
     <!-- Total credits remaining is calculated by the server, never typed in:
          120 - (checked courses + other classes taken + transfer/PSEO/AP credits) -->
@@ -62,6 +65,7 @@
       <label>Transfer, PSEO/Dual Enrollment &amp; AP credits
         <input name="credits" type="number" min="0" max="300" required></label>
       <button>Save</button> <span class="status"></span>
+      <a href="#ap">How AP scores count</a>
     </form>
     <form id="elective-form" class="inline-form">
       <label>Elective credits remaining
@@ -86,6 +90,13 @@
     <p><a class="button" href="#remaining">See remaining courses &amp; credits</a></p>
     </section>
 
+    <!-- AP credit chart (#ap), reachable from the welcome and courses pages. Data lives in ap-credit.js -->
+    <section id="page-ap" class="page" hidden>
+      <p><a href="#" id="ap-back">&larr; Back</a></p>
+      <h2>How the U of M counts AP scores</h2>
+      <div id="ap-credit"></div>
+    </section>
+
     <!-- Page 3: remaining (#remaining), a read-only summary of what's left -->
     <section id="page-remaining" class="page" hidden>
       <p><a href="#courses">&larr; Back to my courses</a></p>
@@ -96,6 +107,7 @@
 
   <p id="message"></p>
 
+  <script src="ap-credit.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

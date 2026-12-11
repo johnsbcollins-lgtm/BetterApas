@@ -1,5 +1,8 @@
 package users.template.MajorReqs;
 
+import users.template.MajorReqs.CLAMajors.CLAMajor;
+import users.template.MajorReqs.CSEMajors.CSEMajor;
+import users.template.MajorReqs.CarlsonMajors.CarlsonMajor;
 import users.template.MajorReqs.CarlsonMajors.FinanceMajor;
 import users.template.UserFolder.User;
 import jakarta.persistence.*;
@@ -292,9 +295,27 @@ public class Requirements {
         return map;
     }
 
-    //Names of the majors the app supports, alphabetically (used by the frontend's dropdowns)
+    //Names of the majors the app supports, alphabetically
     public static List<String> supportedMajors() {
         return buildMajorMap().keySet().stream().sorted().toList();
+    }
+
+    //The colleges the app knows about, as their college-wide base classes. A college can have no majors yet.
+    private static List<Major> colleges() {
+        return List.of(new CarlsonMajor(), new CSEMajor(), new CLAMajor());
+    }
+
+    public record CollegeInfo(String name, String fullName, List<String> majors) {}
+
+    //Every college with its supported majors (alphabetical), for the college -> major dropdowns
+    public static List<CollegeInfo> supportedColleges() {
+        HashMap<String, Major> majors = buildMajorMap();
+        return colleges().stream().map(college -> new CollegeInfo(
+                college.getCollegeName(), college.getCollegeFullName(),
+                majors.entrySet().stream()
+                        .filter(e -> e.getValue().getCollegeName().equals(college.getCollegeName()))
+                        .map(java.util.Map.Entry::getKey).sorted().toList()))
+                .toList();
     }
 
     //Switch to a different major. Course progress is reset (the course lists are different), and elective

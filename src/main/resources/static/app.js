@@ -2,7 +2,11 @@
 const $ = (id) => document.getElementById(id);
 let token = localStorage.getItem("token");
 
-const CATEGORY_NAMES = ["Prerequisites", "College Specific Courses 1", "College Specific Courses 2", "Additional Coursework"];
+// Headings for each group of required classes come from the backend (each college names its own),
+// e.g. "Prerequisites", "Carlson Required Classes 1", "CSE Required Classes"
+function categoryName(r, cat) {
+  return (r.categoryNames && r.categoryNames[cat]) || "Category " + (cat + 1);
+}
 
 async function api(path, options = {}) {
   const headers = { "Content-Type": "application/json" };
@@ -58,7 +62,9 @@ async function handleAuth(event, path) {
   event.preventDefault();
   showMessage("");
   try {
-    const data = await api(path, { method: "POST", body: JSON.stringify(formData(event.target)) });
+    const body = formData(event.target);
+    delete body.college; // only used to pick the major; the server works out the college from the major
+    const data = await api(path, { method: "POST", body: JSON.stringify(body) });
     token = data.token;
     localStorage.setItem("token", token);
     event.target.reset();
@@ -76,7 +82,8 @@ function logout() {
 }
 
 // ---- Pages: #welcome, #courses, #remaining ----
-const PAGES = ["welcome", "courses", "remaining"];
+const PAGES = ["welcome", "courses", "remaining", "ap"];
+let previousPage = "welcome"; // where the AP page's Back link goes
 
 function currentPage() {
   const page = location.hash.slice(1);
@@ -91,6 +98,9 @@ async function showPage() {
   if (page === "remaining") {
     try { renderRemaining(await api("/api/requirements")); } catch (e) { showMessage(e.message); }
   }
+  if (page === "ap") renderAp();
+  const shown = PAGES.find((p) => !$("page-" + p).hidden);
+  if (shown && shown !== "ap" && page === "ap") previousPage = shown;
   PAGES.forEach((p) => { $("page-" + p).hidden = p !== page; });
   window.scrollTo(0, 0);
 }
@@ -119,14 +129,14 @@ function checklist(title, items, onToggle) {
 
 // Draws everything on the courses page, including checkboxes. Used on load and after switching major.
 function renderCourses(r) {
-  $("major-select").value = r.majorName;
-  $("major-select").dataset.current = r.majorName;
+  current = { college: r.collegeName, major: r.majorName };
+  showCurrentMajor();
 
   const container = $("requirements");
   container.replaceChildren();
   r.reqCourses.forEach((courses, cat) => {
     const items = courses.map((label, i) => ({ label, completed: r.coursesCompleted[cat][i] === 1 }));
-    container.append(checklist(CATEGORY_NAMES[cat] || "Category " + (cat + 1), items,
+    container.append(checklist(categoryName(r, cat), items,
       (i, done) => save(`/api/requirements/courses/${cat}/${i}?completed=${done}`, "PUT")));
   });
   const majorItems = r.majorCourses.map((label, i) => ({ label, completed: r.majCoursesCompleted[i] === 1 }));
@@ -237,7 +247,7 @@ function renderRemaining(r) {
   container.replaceChildren();
 
   const groups = r.reqCourses.map((courses, cat) => ({
-    title: CATEGORY_NAMES[cat] || "Category " + (cat + 1),
+    title: categoryName(r, cat),
     left: courses.filter((_, i) => r.coursesCompleted[cat][i] !== 1),
   }));
   groups.push({
@@ -280,37 +290,134 @@ async function showApp() {
   await showPage();
 }
 
-// Fill every major dropdown with the majors the backend supports
-async function loadMajors() {
-  const majors = await api("/api/majors");
-  document.querySelectorAll(".major-select").forEach((select) => {
-    select.replaceChildren(...majors.map((m) => new Option(m, m)));
-  });
+// ---- College -> major selection ----
+// colleges: [{name: "Carlson", fullName: "Carlson School of Management", majors: ["Finance"]}, ...] from GET /api/colleges
+let colleges = [];
+let current = { college: null, major: null }; // the logged-in user's saved college and major
+
+function majorsOf(collegeName) {
+  const college = colleges.find((c) => c.name === collegeName);
+  return college ? college.majors : [];
 }
 
-async function changeMajor(event) {
-  const select = event.target;
-  const previous = select.dataset.current;
-  if (!confirm("Switch to " + select.value + "? Your major course checkmarks and elective credits will reset. " +
+// Fill a major dropdown with one college's majors. With a placeholder, nothing is picked until the user chooses.
+function fillMajors(select, collegeName, { placeholder = false } = {}) {
+  const majors = majorsOf(collegeName);
+  if (majors.length === 0) {
+    select.replaceChildren(new Option("No majors available yet", ""));
+    select.disabled = true;
+    return;
+  }
+  const options = majors.map((m) => new Option(m, m));
+  if (placeholder) options.unshift(new Option("Choose a major", ""));
+  select.replaceChildren(...options);
+  select.disabled = false;
+}
+
+async function loadColleges() {
+  colleges = await api("/api/colleges");
+  document.querySelectorAll(".college-select").forEach((select) => {
+    select.replaceChildren(...colleges.map((c) => new Option(c.fullName, c.name)));
+  });
+  // register form: start on the first college that has a major
+  const firstWithMajors = colleges.find((c) => c.majors.length > 0);
+  if (firstWithMajors) $("register-college").value = firstWithMajors.name;
+  updateRegisterMajors();
+}
+
+function updateRegisterMajors() {
+  fillMajors($("register-major"), $("register-college").value);
+  const none = $("register-major").disabled;
+  $("register-form").querySelector("button").disabled = none;
+}
+
+// Courses page: show the saved college and major
+function showCurrentMajor() {
+  $("college-select").value = current.college;
+  fillMajors($("major-select"), current.college);
+  $("major-select").value = current.major;
+  $("major-note").textContent = "";
+}
+
+// Courses page: picking a different college lists its majors; nothing is saved until a major is picked
+function onCollegeChange() {
+  const college = $("college-select").value;
+  if (college === current.college) { showCurrentMajor(); return; }
+  fillMajors($("major-select"), college, { placeholder: true });
+  $("major-note").textContent = majorsOf(college).length === 0
+    ? "The app doesn't support any majors in this college yet."
+    : "Pick a major to switch.";
+}
+
+async function onMajorChange() {
+  const major = $("major-select").value;
+  if (!major || major === current.major) return;
+  if (!confirm("Switch to " + major + "? Your major course checkmarks and elective credits will reset. " +
       "Liberal Education, other classes, and transfer credits are kept.")) {
-    select.value = previous;
+    showCurrentMajor();
     return;
   }
   showMessage("");
   try {
-    renderCourses(await api("/api/requirements/major", { method: "PUT", body: JSON.stringify({ major: select.value }) }));
-  } catch (e) { select.value = previous; showMessage(e.message); }
+    renderCourses(await api("/api/requirements/major", { method: "PUT", body: JSON.stringify({ major }) }));
+  } catch (e) { showCurrentMajor(); showMessage(e.message); }
+}
+
+// ---- AP credit page (data from ap-credit.js) ----
+let apRendered = false;
+function renderAp() {
+  if (apRendered) return;
+  apRendered = true;
+  const container = $("ap-credit");
+  const intro = el("p");
+  intro.append("For " + AP_CREDIT.appliesTo.charAt(0).toLowerCase() + AP_CREDIT.appliesTo.slice(1) +
+    ". Only scores that earn credit are listed. \"3+\" means a 3 or higher earns the full award; " +
+    "where scores earn different amounts, each score has its own row. Source: ");
+  const link = el("a", "UMN Office of Admissions");
+  link.href = AP_CREDIT.sourceUrl;
+  link.target = "_blank";
+  link.rel = "noopener";
+  intro.append(link, ".");
+  container.append(intro);
+
+  const table = el("table", undefined, "ap-table");
+  const head = el("tr");
+  ["AP exam", "Score", "Credits", "Counts as", "Also fulfills"].forEach((h) => head.append(el("th", h)));
+  table.append(head);
+  AP_CREDIT.exams.forEach(({ exam, awards }) => {
+    awards.forEach((award, i) => {
+      const row = el("tr");
+      if (i === 0) {
+        const name = el("td", exam);
+        name.rowSpan = awards.length;
+        row.append(name);
+      }
+      row.append(el("td", award.score, "score"), el("td", String(award.credits), "credits"),
+        el("td", award.courses), el("td", award.fulfills || "—"));
+      table.append(row);
+    });
+  });
+  const wrap = el("div", undefined, "table-wrap");
+  wrap.append(table);
+  container.append(wrap);
+
+  const notes = el("ul", undefined, "muted");
+  AP_CREDIT.notes.forEach((n) => notes.append(el("li", n)));
+  container.append(notes);
 }
 
 $("login-form").addEventListener("submit", (e) => handleAuth(e, "/api/auth/login"));
 $("register-form").addEventListener("submit", (e) => handleAuth(e, "/api/auth/register"));
 $("logout").addEventListener("click", logout);
-$("major-select").addEventListener("change", changeMajor);
+$("college-select").addEventListener("change", onCollegeChange);
+$("major-select").addEventListener("change", onMajorChange);
+$("register-college").addEventListener("change", updateRegisterMajors);
+$("ap-back").addEventListener("click", (e) => { e.preventDefault(); location.hash = previousPage; });
 $("taken-form").addEventListener("submit", addTakenCourse);
 numberForm("transfer-form", "/api/requirements/transfer-credits");
 numberForm("elective-form", "/api/requirements/elective-credits");
 window.addEventListener("hashchange", showPage);
 
-loadMajors()
+loadColleges()
   .then(() => { if (token) return showApp().catch((e) => { logout(); showMessage(e.message); }); })
-  .catch((e) => showMessage("Couldn't load majors: " + e.message));
+  .catch((e) => showMessage("Couldn't load colleges: " + e.message));

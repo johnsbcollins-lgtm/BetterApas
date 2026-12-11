@@ -29,6 +29,7 @@ public class RequirementsService {
                 .stream().map(t -> new RequirementsView.TakenCourseView(t.getId(), t.getName(), t.getCredits())).toList();
         int otherClassCredits = taken.stream().mapToInt(RequirementsView.TakenCourseView::credits).sum();
         return new RequirementsView(r.getMajorName(),
+                r.getMajor().getCollegeName(), r.getMajor().getCollegeFullName(), r.getMajor().getCategoryNames(),
                 r.getMajorReqCourses(), r.getCoursesCompleted(),
                 r.getMajorCourses(), r.getMajCoursesCompleted(),
                 r.getCourseElecCredits(),

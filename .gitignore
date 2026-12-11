@@ -38,3 +38,6 @@ out/
 
 ### Local H2 database ###
 data/
+
+# macOS folder settings
+.DS_Store

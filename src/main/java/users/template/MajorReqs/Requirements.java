@@ -3,10 +3,11 @@ package users.template.MajorReqs;
 import users.template.UserFolder.User;
 import jakarta.persistence.*;
 
+import java.util.ArrayList;
 import java.util.List;
 
 /*
-    One row per user: their major, elective and transfer credits, and Liberal Education ticks.
+    One row per user: their majors, elective and transfer credits, and Liberal Education ticks.
     Per-course checkboxes are UserCourse rows; course lists come from CourseCatalog.
     Total credits remaining isn't stored: RequirementsService calculates it every time.
  */
@@ -22,9 +23,13 @@ public class Requirements {
     @JoinColumn(name = "user_id", nullable = false)
     private User user;
 
-    //a major.name in the catalog; RequirementsService checks it exists before setting it
+    //One or more major names from the catalog, all in the same college, in the order picked.
+    //RequirementsService checks them before setting them. Stored in the requirements_major table.
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(name = "requirements_major", joinColumns = @JoinColumn(name = "requirements_id"))
+    @OrderColumn(name = "position")
     @Column(name = "major_name", nullable = false, length = 100)
-    private String majorName;
+    private List<String> majorNames = new ArrayList<>();
 
     //elective credits this user still needs; starts at the major's number, then edited by hand
     @Column(name = "course_elec_credits", nullable = false)
@@ -58,13 +63,13 @@ public class Requirements {
     //JPA needs a no-arg constructor to create the object when it loads a row
     protected Requirements() {}
 
-    public Requirements(User user, String majorName, int electiveCredits) {
+    public Requirements(User user, List<String> majorNames, int electiveCredits) {
         this.user = user;
-        changeMajor(majorName, electiveCredits);
+        setMajors(majorNames, electiveCredits);
     }
 
     public long getId() {return id;}
-    public String getMajorName() {return majorName;}
+    public List<String> getMajorNames() {return List.copyOf(majorNames);}
     public int getCourseElecCredits() {return courseElecCredits;}
     public int getTransferCredits() {return transferCredits;}
     public void setTransferCredits(int transferCredits) {
@@ -141,10 +146,15 @@ public class Requirements {
         this.courseElecCredits = courseElecCredits;
     }
 
-    //Switch major. Course checkboxes are kept (they're saved by course code); elective credits reset to the
-    //new major's number. Liberal Education, other classes and transfer credits stay.
-    public void changeMajor(String newMajorName, int electiveCredits) {
-        majorName = newMajorName;
-        courseElecCredits = electiveCredits;
+    //Set the majors. Course checkboxes are kept (they're saved by course code). Liberal Education, other
+    //classes and transfer credits stay. RequirementsService works out the new elective credits.
+    public void setMajors(List<String> newMajorNames, int electiveCredits) {
+        if (newMajorNames.isEmpty()) throw new IllegalArgumentException("Pick at least one major");
+        if (newMajorNames.stream().distinct().count() != newMajorNames.size()) {
+            throw new IllegalArgumentException("Each major can only be picked once");
+        }
+        majorNames.clear();
+        majorNames.addAll(newMajorNames);
+        setCourseElecCredits(electiveCredits);
     }
 }

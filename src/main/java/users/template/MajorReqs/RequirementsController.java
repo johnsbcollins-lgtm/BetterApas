@@ -4,17 +4,20 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
 
 //All endpoints act on the logged-in user's own requirements (user id comes from the token).
 //Every endpoint returns the full RequirementsView so the frontend can redraw with the new numbers.
 @RestController
 @RequestMapping("/api/requirements")
 public class RequirementsController {
-    public record MajorRequest(@NotBlank String major) {}
+    public record MajorsRequest(@NotEmpty(message = "Pick at least one major") List<@NotBlank String> majors) {}
     public record CreditsRequest(@NotNull @Min(0) @Max(300) Integer credits) {}
     public record TakenCourseRequest(@NotBlank @Size(max = 100) String name,
                                      @NotNull @Min(1) @Max(20) Integer credits) {}
@@ -79,9 +82,10 @@ public class RequirementsController {
         return requirementsService.deleteTakenCourse(userId, id);
     }
 
-    //Switch the logged-in user's major, e.g. {"major": "Finance"}. Course checkboxes are kept by course code.
-    @PutMapping("/major")
-    public RequirementsView changeMajor(@AuthenticationPrincipal Long userId, @Valid @RequestBody MajorRequest request) {
-        return requirementsService.changeMajor(userId, request.major());
+    //Set the logged-in user's majors (one or more, same college), e.g. {"majors": ["Finance", "Accounting"]}.
+    //Course checkboxes are kept by course code.
+    @PutMapping("/majors")
+    public RequirementsView setMajors(@AuthenticationPrincipal Long userId, @Valid @RequestBody MajorsRequest request) {
+        return requirementsService.setMajors(userId, request.majors());
     }
 }

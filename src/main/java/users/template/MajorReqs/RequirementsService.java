@@ -50,7 +50,7 @@ public class RequirementsService {
                 .stream().map(t -> new RequirementsView.TakenCourseView(t.getId(), t.getName(), t.getCredits())).toList();
         int otherClassCredits = taken.stream().mapToInt(RequirementsView.TakenCourseView::credits).sum();
 
-        List<CourseCatalog.Group> groups = catalog.groupsFor(r.getMajorName());
+        List<CourseCatalog.Group> groups = catalog.groupsFor(r.getMajorNames());
         Set<String> visible = groups.stream().flatMap(g -> g.courseCodes().stream())
                 .collect(Collectors.toCollection(LinkedHashSet::new));
         Map<String, UserCourse> rows = userCourseRepository.findByRequirementsId(r.getId()).stream()
@@ -63,7 +63,7 @@ public class RequirementsService {
         taken.forEach(t -> { String code = courseCodeOf(t.name()); if (code != null) completed.add(code); });
         Set<String> manual = rows.values().stream().filter(UserCourse::isPrereqsChecked)
                 .map(UserCourse::getCourseCode).collect(Collectors.toSet());
-        String collegeCode = catalog.major(r.getMajorName()).orElseThrow().collegeCode();
+        String collegeCode = catalog.collegeOf(r.getMajorNames());
         PrereqResolver prereqs = PrereqResolver.of(catalog, collegeCode, completed, manual);
 
         List<RequirementsView.GroupView> groupViews = groups.stream().map(g -> new RequirementsView.GroupView(
@@ -82,7 +82,7 @@ public class RequirementsService {
         int remaining = Math.max(0, Requirements.DEFAULT_TOTAL_CREDITS - (checkedCredits + otherClassCredits + r.getTransferCredits()));
 
         CourseCatalog.College college = catalog.college(collegeCode);
-        return new RequirementsView(r.getMajorName(), college.code(), college.fullName(), groupViews,
+        return new RequirementsView(r.getMajorNames(), college.code(), college.fullName(), groupViews,
                 r.getCourseElecCredits(),
                 Requirements.DEFAULT_TOTAL_CREDITS, remaining, checkedCredits, otherClassCredits, r.getTransferCredits(),
                 taken, prereqsDone, withPrereqs.size(),
@@ -106,7 +106,7 @@ public class RequirementsService {
 
     //The user's row for a course in their current major's lists, created on first click
     private UserCourse userCourse(Requirements r, String code) {
-        boolean listed = catalog.groupsFor(r.getMajorName()).stream().anyMatch(g -> g.courseCodes().contains(code));
+        boolean listed = catalog.groupsFor(r.getMajorNames()).stream().anyMatch(g -> g.courseCodes().contains(code));
         if (!listed) throw new IllegalArgumentException("That course isn't in your major's lists: " + code);
         return userCourseRepository.findByRequirementsIdAndCourseCode(r.getId(), code)
                 .orElseGet(() -> userCourseRepository.save(new UserCourse(r, code)));
@@ -129,11 +129,24 @@ public class RequirementsService {
     public RequirementsView setGenEd(long userId, String key, boolean completed) {
         return change(userId, r -> r.setGenEd(key, completed));
     }
+    //Elective credits a new student with these majors starts with: each major's number added up
+    public int defaultElectiveCredits(List<String> majorNames) {
+        return majorNames.stream().mapToInt(m -> catalog.major(m).orElseThrow().electiveCredits()).sum();
+    }
+
+    //Set the user's majors (one or more, same college). Course checkboxes are kept by course code.
+    //Elective credits: within the same college, adding or removing a major adds or subtracts that major's
+    //number, so a number edited by hand isn't lost; changing college starts over from the new majors' total.
     @Transactional
-    public RequirementsView changeMajor(long userId, String newMajor) {
-        CourseCatalog.MajorInfo major = catalog.major(newMajor)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unknown major: " + newMajor));
-        return change(userId, r -> r.changeMajor(major.name(), major.electiveCredits()));
+    public RequirementsView setMajors(long userId, List<String> majorNames) {
+        return change(userId, r -> {
+            String newCollege = catalog.collegeOf(majorNames);
+            int newDefault = defaultElectiveCredits(majorNames);
+            int electives = newCollege.equals(catalog.collegeOf(r.getMajorNames()))
+                    ? Math.max(0, r.getCourseElecCredits() + newDefault - defaultElectiveCredits(r.getMajorNames()))
+                    : newDefault;
+            r.setMajors(majorNames, electives);
+        });
     }
     //One of the two ways to lower total credits remaining: transfer + PSEO/dual enrollment + AP, as one number
     @Transactional

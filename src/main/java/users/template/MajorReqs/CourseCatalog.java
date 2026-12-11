@@ -5,10 +5,12 @@ import org.springframework.stereotype.Service;
 
 import javax.sql.DataSource;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 /*
     The course catalog: colleges, majors, courses, requirement groups and prerequisite links.
@@ -26,7 +28,8 @@ public class CourseCatalog {
         public String label() { return code + " – " + title + ": " + credits; }
         public boolean hasPrereqs() { return !prereqText.isEmpty(); }
     }
-    //A heading with its courses in display order, e.g. "Carlson Required Classes 1"
+    //A heading with its courses in display order, e.g. "Carlson Required Classes 1".
+    //majorSpecific: one major's own courses, or courses shared by several of the user's majors.
     public record Group(String name, boolean majorSpecific, List<String> courseCodes) {}
     //One way to meet one part of a prerequisite. See prereq_link in V1__create_tables.sql.
     public record Link(String requiredCode, boolean concurrentOk) {}
@@ -108,10 +111,64 @@ public class CourseCatalog {
 
     //Every group a student in this major sees: the college's groups first, then the major's own
     public List<Group> groupsFor(String majorName) {
-        MajorInfo major = major(majorName).orElseThrow(() -> new IllegalArgumentException("Unknown major: " + majorName));
-        List<Group> groups = new ArrayList<>(data().collegeGroups().getOrDefault(major.collegeCode(), List.of()));
-        groups.addAll(data().majorGroups().getOrDefault(majorName, List.of()));
+        return groupsFor(List.of(majorName));
+    }
+
+    //Every group a student with these majors (all in one college) sees, each course listed once:
+    //  1. the college's groups, as they are
+    //  2. "<A> and <B> Shared Courses": courses two or more of the majors list (one group per set of majors)
+    //  3. "<Major> Specific Courses" for each major, with only the courses no other picked major lists
+    //A major course that's already in a college group isn't repeated. Empty groups are left out.
+    public List<Group> groupsFor(List<String> majorNames) {
+        String college = collegeOf(majorNames);
+        List<Group> groups = new ArrayList<>(data().collegeGroups().getOrDefault(college, List.of()));
+        Set<String> listed = new HashSet<>();
+        groups.forEach(g -> listed.addAll(g.courseCodes()));
+
+        //which of the picked majors list each course (majors in the order picked, courses in list order)
+        Map<String, List<String>> majorsOfCourse = new LinkedHashMap<>();
+        for (String major : majorNames) {
+            for (Group g : data().majorGroups().getOrDefault(major, List.of())) {
+                for (String code : g.courseCodes()) {
+                    if (listed.contains(code)) continue;
+                    List<String> majors = majorsOfCourse.computeIfAbsent(code, k -> new ArrayList<>());
+                    if (!majors.contains(major)) majors.add(major);
+                }
+            }
+        }
+
+        Map<List<String>, List<String>> shared = new LinkedHashMap<>();
+        majorsOfCourse.forEach((code, majors) -> {
+            if (majors.size() > 1) shared.computeIfAbsent(majors, k -> new ArrayList<>()).add(code);
+        });
+        shared.forEach((majors, codes) -> groups.add(new Group(joinNames(majors) + " Shared Courses", true, List.copyOf(codes))));
+
+        for (String major : majorNames) {
+            for (Group g : data().majorGroups().getOrDefault(major, List.of())) {
+                List<String> own = g.courseCodes().stream()
+                        .filter(code -> majorsOfCourse.containsKey(code) && majorsOfCourse.get(code).size() == 1)
+                        .toList();
+                if (!own.isEmpty()) groups.add(new Group(g.name(), true, own));
+            }
+        }
         return groups;
+    }
+
+    //The one college these majors are all in; refuses unknown majors, none, or majors from different colleges
+    public String collegeOf(List<String> majorNames) {
+        if (majorNames.isEmpty()) throw new IllegalArgumentException("Pick at least one major");
+        Set<String> colleges = new HashSet<>();
+        for (String name : majorNames) {
+            colleges.add(major(name).orElseThrow(() -> new IllegalArgumentException("Unknown major: " + name)).collegeCode());
+        }
+        if (colleges.size() > 1) throw new IllegalArgumentException("All your majors have to be in the same college");
+        return colleges.iterator().next();
+    }
+
+    //["Finance", "Accounting"] -> "Finance and Accounting"; three -> "A, B and C"
+    private static String joinNames(List<String> names) {
+        if (names.size() == 1) return names.get(0);
+        return String.join(", ", names.subList(0, names.size() - 1)) + " and " + names.get(names.size() - 1);
     }
 
     public College college(String code) {

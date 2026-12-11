@@ -5,6 +5,8 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
+
+import java.util.List;
 import users.template.MajorReqs.CourseCatalog;
 import users.template.MajorReqs.Requirements;
 import users.template.MajorReqs.RequirementsRepository;
@@ -41,10 +43,16 @@ public class UserService {
         if (userRepo.existsByEmail(email)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "An account with that email already exists");
         }
-        CourseCatalog.MajorInfo major = catalog.major(request.major())
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unknown major: " + request.major()));
+        List<String> majors = request.majors().stream().distinct().toList();
+        int electives;
+        try {
+            catalog.collegeOf(majors);   //checks the majors exist and share a college
+            electives = majors.stream().mapToInt(m -> catalog.major(m).orElseThrow().electiveCredits()).sum();
+        } catch (IllegalArgumentException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage());
+        }
         User user = userRepo.save(new User(email, passwordEncoder.encode(request.password())));
-        requirementsRepository.save(new Requirements(user, major.name(), major.electiveCredits()));
+        requirementsRepository.save(new Requirements(user, majors, electives));
         return user;
     }
 

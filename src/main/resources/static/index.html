@@ -22,9 +22,9 @@
       <h2>Create account</h2>
       <input name="email" type="email" placeholder="Email" required>
       <input name="password" type="password" placeholder="Password (8+ characters)" minlength="8" required>
-      <!-- options are filled in from GET /api/colleges: pick a college, then one of its majors -->
+      <!-- filled in from GET /api/colleges: pick a college, then one or more of its majors -->
       <label>College <select name="college" id="register-college" class="college-select" required></select></label>
-      <label>Major <select name="major" id="register-major" required></select></label>
+      <fieldset class="major-checks"><legend>Major (pick one or more)</legend><div id="register-majors"></div></fieldset>
       <button>Create account</button>
     </form>
   </section>
@@ -38,7 +38,8 @@
       <h2>Welcome to BetterApas</h2>
       <p>BetterApas helps you keep track of where you stand on your degree, in one simple checklist.</p>
       <ol>
-        <li><strong>Pick your major</strong> and the app shows the courses it requires, grouped by category.</li>
+        <li><strong>Pick your major</strong> (or several in the same college) and the app shows the courses
+          they require, grouped by category. Courses your majors share are listed once.</li>
         <li><strong>Check off the courses you've taken.</strong> Each one lowers your credits remaining by its credits. Add any other classes you've taken, plus transfer, PSEO/dual enrollment, and AP credits.</li>
         <li><strong>Tick off your Liberal Education requirements:</strong> the diversified core, the thematic core, and writing intensive courses.</li>
         <li><strong>See what's left:</strong> a summary of the courses you still have to take and the credits remaining.</li>
@@ -52,9 +53,10 @@
     <section id="page-courses" class="page" hidden>
     <p><a href="#welcome">&larr; Back to welcome</a></p>
     <h2>My courses</h2>
-    <p><label>College <select id="college-select" class="college-select"></select></label>
-      <label>Major <select id="major-select"></select></label>
-      <span id="major-note" class="muted"></span></p>
+    <p><label>College <select id="college-select" class="college-select"></select></label></p>
+    <fieldset class="major-checks"><legend>Majors (pick one or more in this college)</legend>
+      <div id="major-boxes"></div>
+      <p id="major-note" class="muted"></p></fieldset>
     <h2>Credits</h2>
     <!-- Total credits remaining is calculated by the server, never typed in:
          120 - (checked courses + other classes taken + transfer/PSEO/AP credits) -->

@@ -61,7 +61,12 @@ async function handleAuth(event, path) {
   showMessage("");
   try {
     const body = formData(event.target);
-    delete body.college; // only used to pick the major; the server works out the college from the major
+    delete body.college; // only used to pick majors; the server works out the college from them
+    delete body.majors;
+    if (path.endsWith("/register")) {
+      body.majors = checkedMajors($("register-majors"));
+      if (body.majors.length === 0) throw new Error("Pick at least one major");
+    }
     const data = await api(path, { method: "POST", body: JSON.stringify(body) });
     token = data.token;
     localStorage.setItem("token", token);
@@ -161,7 +166,7 @@ function courseRow(course) {
 
 // Draws everything on the courses page, including checkboxes. Used on load and after switching major.
 function renderCourses(r) {
-  current = { college: r.collegeName, major: r.majorName };
+  current = { college: r.collegeName, majors: r.majorNames };
   showCurrentMajor();
 
   const container = $("requirements");
@@ -387,28 +392,39 @@ async function showApp() {
   await showPage();
 }
 
-// ---- College -> major selection ----
-// colleges: [{name: "Carlson", fullName: "Carlson School of Management", majors: ["Finance"]}, ...] from GET /api/colleges
+// ---- College -> majors selection ----
+// colleges: [{name: "Carlson", fullName: "Carlson School of Management", majors: ["Accounting", "Finance"]}, ...]
+// from GET /api/colleges. A user picks one college, then one or more of its majors.
 let colleges = [];
-let current = { college: null, major: null }; // the logged-in user's saved college and major
+let current = { college: null, majors: [] }; // the logged-in user's saved college and majors
 
 function majorsOf(collegeName) {
   const college = colleges.find((c) => c.name === collegeName);
   return college ? college.majors : [];
 }
 
-// Fill a major dropdown with one college's majors. With a placeholder, nothing is picked until the user chooses.
-function fillMajors(select, collegeName, { placeholder = false } = {}) {
+// Fill a box with one checkbox per major in a college. Returns false if the college has no majors yet.
+function fillMajorBoxes(container, collegeName, checked, onChange) {
   const majors = majorsOf(collegeName);
   if (majors.length === 0) {
-    select.replaceChildren(new Option("No majors available yet", ""));
-    select.disabled = true;
-    return;
+    container.replaceChildren(el("span", "No majors available yet", "muted"));
+    return false;
   }
-  const options = majors.map((m) => new Option(m, m));
-  if (placeholder) options.unshift(new Option("Choose a major", ""));
-  select.replaceChildren(...options);
-  select.disabled = false;
+  container.replaceChildren(...majors.map((major) => {
+    const label = el("label");
+    const box = el("input");
+    box.type = "checkbox";
+    box.value = major;
+    box.checked = checked.includes(major);
+    if (onChange) box.addEventListener("change", () => onChange(box));
+    label.append(box, " " + major);
+    return label;
+  }));
+  return true;
+}
+
+function checkedMajors(container) {
+  return [...container.querySelectorAll("input:checked")].map((box) => box.value);
 }
 
 async function loadColleges() {
@@ -422,41 +438,48 @@ async function loadColleges() {
   updateRegisterMajors();
 }
 
+// register form: a new college's majors start unchecked, except when it only has one
 function updateRegisterMajors() {
-  fillMajors($("register-major"), $("register-college").value);
-  const none = $("register-major").disabled;
-  $("register-form").querySelector("button").disabled = none;
+  const majors = majorsOf($("register-college").value);
+  const any = fillMajorBoxes($("register-majors"), $("register-college").value, majors.length === 1 ? majors : []);
+  $("register-form").querySelector("button").disabled = !any;
 }
 
-// Courses page: show the saved college and major
+// Courses page: show the saved college and majors
 function showCurrentMajor() {
   $("college-select").value = current.college;
-  fillMajors($("major-select"), current.college);
-  $("major-select").value = current.major;
+  fillMajorBoxes($("major-boxes"), current.college, current.majors, onMajorToggle);
   $("major-note").textContent = "";
 }
 
-// Courses page: picking a different college lists its majors; nothing is saved until a major is picked
+// Courses page: picking a different college lists its majors unchecked; nothing is saved until one is checked
 function onCollegeChange() {
   const college = $("college-select").value;
   if (college === current.college) { showCurrentMajor(); return; }
-  fillMajors($("major-select"), college, { placeholder: true });
-  $("major-note").textContent = majorsOf(college).length === 0
-    ? "The app doesn't support any majors in this college yet."
-    : "Pick a major to switch.";
+  const any = fillMajorBoxes($("major-boxes"), college, [], onMajorToggle);
+  $("major-note").textContent = any
+    ? "Check a major to switch to this college. Your majors have to be in the same college."
+    : "The app doesn't support any majors in this college yet.";
 }
 
-async function onMajorChange() {
-  const major = $("major-select").value;
-  if (!major || major === current.major) return;
-  if (!confirm("Switch to " + major + "? Your major course checkmarks and elective credits will reset. " +
-      "Liberal Education, other classes, and transfer credits are kept.")) {
-    showCurrentMajor();
+// Courses page: every check or uncheck saves the new set of majors
+async function onMajorToggle(box) {
+  const college = $("college-select").value;
+  const majors = checkedMajors($("major-boxes"));
+  if (majors.length === 0) {
+    box.checked = true;
+    $("major-note").textContent = "You need at least one major. Check another one first to switch.";
+    return;
+  }
+  if (college !== current.college && !confirm("Switch to " + majors.join(" and ") + "? Your elective credits " +
+      "reset to the new majors' number. Course checkmarks, Liberal Education, other classes, and transfer " +
+      "credits are kept.")) {
+    box.checked = false;
     return;
   }
   showMessage("");
   try {
-    renderCourses(await api("/api/requirements/major", { method: "PUT", body: JSON.stringify({ major }) }));
+    renderCourses(await api("/api/requirements/majors", { method: "PUT", body: JSON.stringify({ majors }) }));
   } catch (e) { showCurrentMajor(); showMessage(e.message); }
 }
 
@@ -507,7 +530,6 @@ $("login-form").addEventListener("submit", (e) => handleAuth(e, "/api/auth/login
 $("register-form").addEventListener("submit", (e) => handleAuth(e, "/api/auth/register"));
 $("logout").addEventListener("click", logout);
 $("college-select").addEventListener("change", onCollegeChange);
-$("major-select").addEventListener("change", onMajorChange);
 $("register-college").addEventListener("change", updateRegisterMajors);
 $("ap-back").addEventListener("click", (e) => { e.preventDefault(); location.hash = previousPage; });
 $("taken-form").addEventListener("submit", addTakenCourse);

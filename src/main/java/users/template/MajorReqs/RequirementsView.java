@@ -4,8 +4,9 @@ import java.util.List;
 
 //What the API sends to the frontend: a plain snapshot, instead of the entities (which link to User)
 public record RequirementsView(
-        String majorName, String collegeName, String collegeFullName,
-        //the college's groups first, then "<major> Specific Courses"
+        //one or more, all in the same college, in the order picked
+        List<String> majorNames, String collegeName, String collegeFullName,
+        //the college's groups, then courses shared by several majors (listed once), then "<major> Specific Courses"
         List<GroupView> groups,
         int courseElecCredits,
         //credit breakdown: remainingCredits = totalCreditsRequired - (checked + other classes + transfer), min 0

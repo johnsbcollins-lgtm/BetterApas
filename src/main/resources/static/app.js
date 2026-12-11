@@ -2,7 +2,7 @@
 const $ = (id) => document.getElementById(id);
 let token = localStorage.getItem("token");
 
-const CATEGORY_NAMES = ["Prerequisites", "College Courses 1", "College Courses 2", "Additional CourseWork"];
+const CATEGORY_NAMES = ["Prerequisites", "College Specific Courses 1", "College Specific Courses 2", "Additional Coursework"];
 
 async function api(path, options = {}) {
   const headers = { "Content-Type": "application/json" };

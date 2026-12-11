@@ -31,6 +31,17 @@ public class Requirements {
     private boolean enviroment;
     private boolean globalPerspec;
     private boolean techSociety;
+
+    //Writing Intensive Class Requirements
+    //"boolean default false" lets the database add these columns to a table that already has rows
+    @Column(nullable = false, columnDefinition = "boolean default false")
+    private boolean FirstYearWritingRequirement;
+    @Column(nullable = false, columnDefinition = "boolean default false")
+    private boolean GeneralWritingRequirement;
+    @Column(nullable = false, columnDefinition = "boolean default false")
+    private boolean GeneralUpperDivisionWritingRequirement;
+    @Column(nullable = false, columnDefinition = "boolean default false")
+    private boolean UpperDivisionWritingRequirementWithinMajor;
     
     //major info
     //Stored as text columns via IntArrayConverters (the database can't hold Java arrays directly)
@@ -49,11 +60,16 @@ public class Requirements {
     private int numMajCourses;
     //elective credits this user still needs; starts at the major's requirement, then edited manually
     private int courseElecCredits;
-    //total credits this user still needs to graduate, edited manually.
+    //Total credits this user still needs to graduate. Never set directly: it's always recalculated as
+    //120 - (checked course credits + other classes taken + transfer/PSEO/AP credits), so unchecking a course or
+    //deleting a class automatically gives back exactly what it removed. See recalculateRemainingCredits().
     //columnDefinition gives the column a default so it can be added to a table that already has rows
     //(a plain int becomes "not null", which the database refuses to add to existing rows without a default)
     @Column(nullable = false, columnDefinition = "integer default 120")
     private int remainingCredits;
+    //Credits from transferring, PSEO/dual enrollment, and AP tests, entered as one number
+    @Column(nullable = false, columnDefinition = "integer default 0")
+    private int transferCredits;
     public static final int DEFAULT_TOTAL_CREDITS = 120;
 
     //JPA needs a no-arg constructor to create the object when it loads a row
@@ -65,6 +81,7 @@ public class Requirements {
         changeMajor(majorName);
         remainingCredits = DEFAULT_TOTAL_CREDITS;
 
+        //Diversified Core
         artsHumanity = false;
         bioScienceLab = false;
         histPerspective = false;
@@ -73,11 +90,18 @@ public class Requirements {
         physScienceLab = false;
         socialScience = false;
 
+        //Designated Themes
         civLifeEthics = false;
         racePowJust = false;
         enviroment = false;
         globalPerspec = false;
         techSociety = false;
+
+        //Writing Requirements
+        FirstYearWritingRequirement = false;
+        GeneralWritingRequirement = false;
+        GeneralUpperDivisionWritingRequirement = false;
+        UpperDivisionWritingRequirementWithinMajor = false;
     }
 
     // Setters for Diversivied Core requirements (need all of these to be true to graduate)
@@ -110,6 +134,17 @@ public class Requirements {
     public boolean isGlobalPerspec() {return globalPerspec;}
     public boolean isTechSociety() {return techSociety;}
 
+    //Setters for Writing Requirements, need all of these to graduate
+    public void setFirstYearWritingRequirement(boolean firstYearWritingRequirement) {FirstYearWritingRequirement = firstYearWritingRequirement;}
+    public void setGeneralWritingRequirement(boolean generalWritingRequirement) {GeneralWritingRequirement = generalWritingRequirement;}
+    public void setGeneralUpperDivisionWritingRequirement(boolean generalUpperDivisionWritingRequirement) {GeneralUpperDivisionWritingRequirement = generalUpperDivisionWritingRequirement;}
+    public void setUpperDivisionWritingRequirementWithinMajor(boolean upperDivisionWritingRequirementWithinMajor) {UpperDivisionWritingRequirementWithinMajor = upperDivisionWritingRequirementWithinMajor;}
+    //Getters for Writing Requirements
+    public boolean isFirstYearWritingRequirement() {return FirstYearWritingRequirement;}
+    public boolean isGeneralWritingRequirement() {return GeneralWritingRequirement;}
+    public boolean isGeneralUpperDivisionWritingRequirement() {return GeneralUpperDivisionWritingRequirement;}
+    public boolean isUpperDivisionWritingRequirementWithinMajor() {return UpperDivisionWritingRequirementWithinMajor;}
+
     //Setters and Getters for Major Requirements
     public int[][] getCoursesCompleted() {return coursesCompleted;}
     public Major getMajor() {return major;}
@@ -118,13 +153,109 @@ public class Requirements {
     public int getCourseElecCredits() {return courseElecCredits;}
     public String[][] getMajorReqCourses() {return major.getReqCourses();}
     public String[] getMajorCourses() {return major.getMajorCourses();}
+    public long getId() {return id;}
     public int getRemainingCredits() {return remainingCredits;}
-
-    //Credit counts are only changed by hand (not by ticking course boxes). Never allowed below zero.
-    public void setRemainingCredits(int remainingCredits) {
-        if (remainingCredits < 0) throw new IllegalArgumentException("Remaining credits can't be negative");
-        this.remainingCredits = remainingCredits;
+    public int getTransferCredits() {return transferCredits;}
+    public void setTransferCredits(int transferCredits) {
+        if (transferCredits < 0) throw new IllegalArgumentException("Transfer credits can't be negative");
+        this.transferCredits = transferCredits;
     }
+
+    //---- Credit math ----
+    //Course strings end with ": <credits>", e.g. "FINA 3001 – Finance Fundamentals: 3"
+    private static final java.util.regex.Pattern CREDITS = java.util.regex.Pattern.compile(":\\s*(\\d+)\\s*$");
+    public static int courseCredits(String course) {
+        if (course == null) return 0;
+        java.util.regex.Matcher m = CREDITS.matcher(course);
+        return m.find() ? Integer.parseInt(m.group(1)) : 0;
+    }
+    //Credits from every checked box in the major's course lists
+    public int checkedCourseCredits() {
+        int total = 0;
+        String[][] reqCourses = major.getReqCourses();
+        for (int cat = 0; cat < coursesCompleted.length && cat < reqCourses.length; cat++) {
+            for (int i = 0; i < coursesCompleted[cat].length && i < reqCourses[cat].length; i++) {
+                if (coursesCompleted[cat][i] == 1) total += courseCredits(reqCourses[cat][i]);
+            }
+        }
+        String[] majorCourses = major.getMajorCourses();
+        for (int i = 0; i < majCoursesCompleted.length && i < majorCourses.length; i++) {
+            if (majCoursesCompleted[i] == 1) total += courseCredits(majorCourses[i]);
+        }
+        return total;
+    }
+    //otherClassCredits = sum of the "other classes taken" the user entered (stored in TakenCourse rows)
+    public int calculateRemainingCredits(int otherClassCredits) {
+        return Math.max(0, DEFAULT_TOTAL_CREDITS - (checkedCourseCredits() + otherClassCredits + transferCredits));
+    }
+    public void recalculateRemainingCredits(int otherClassCredits) {
+        remainingCredits = calculateRemainingCredits(otherClassCredits);
+    }
+
+    //---- Liberal Education requirements (true/false only, no credits) ----
+    public record GenEdItem(String key, String label, boolean completed) {}
+
+    public List<GenEdItem> getDiversifiedCore() {
+        return List.of(
+                new GenEdItem("artsHumanity", "Arts/Humanities", artsHumanity),
+                new GenEdItem("bioScienceLab", "Biological Sciences (with lab)", bioScienceLab),
+                new GenEdItem("histPerspective", "Historical Perspectives", histPerspective),
+                new GenEdItem("literature", "Literature", literature),
+                new GenEdItem("mathThink", "Mathematical Thinking", mathThink),
+                new GenEdItem("physScienceLab", "Physical Sciences (with lab)", physScienceLab),
+                new GenEdItem("socialScience", "Social Sciences", socialScience));
+    }
+    //Race, Power & Justice is listed first because it's the one that's always required
+    public List<GenEdItem> getThematicCore() {
+        return List.of(
+                new GenEdItem("racePowJust", "Race, Power, and Justice in the United States (required)", racePowJust),
+                new GenEdItem("civLifeEthics", "Civic Life and Ethics", civLifeEthics),
+                new GenEdItem("environment", "Environment", enviroment),
+                new GenEdItem("globalPerspec", "Global Perspectives", globalPerspec),
+                new GenEdItem("techSociety", "Technology and Society", techSociety));
+    }
+    public List<GenEdItem> getWritingRequirements() {
+        return List.of(
+                new GenEdItem("firstYearWriting", "First-Year Writing", FirstYearWritingRequirement),
+                new GenEdItem("generalWriting", "Writing Intensive (any level)", GeneralWritingRequirement),
+                new GenEdItem("upperDivisionWriting", "Upper-Division Writing Intensive", GeneralUpperDivisionWritingRequirement),
+                new GenEdItem("upperDivisionWritingInMajor", "Upper-Division Writing Intensive in Major", UpperDivisionWritingRequirementWithinMajor));
+    }
+    public boolean isDiversifiedCoreComplete() {
+        return getDiversifiedCore().stream().allMatch(GenEdItem::completed);
+    }
+    //Thematic core: Race, Power & Justice is required, plus any 3 of the other 4 themes
+    public static final int OTHER_THEMES_REQUIRED = 3;
+    public boolean isThematicCoreComplete() {
+        int others = (civLifeEthics ? 1 : 0) + (enviroment ? 1 : 0) + (globalPerspec ? 1 : 0) + (techSociety ? 1 : 0);
+        return racePowJust && others >= OTHER_THEMES_REQUIRED;
+    }
+    public boolean isWritingComplete() {
+        return getWritingRequirements().stream().allMatch(GenEdItem::completed);
+    }
+    //Tick or untick one Liberal Education requirement by its key (the keys used in the lists above)
+    public void setGenEd(String key, boolean completed) {
+        switch (key) {
+            case "artsHumanity" -> artsHumanity = completed;
+            case "bioScienceLab" -> bioScienceLab = completed;
+            case "histPerspective" -> histPerspective = completed;
+            case "literature" -> literature = completed;
+            case "mathThink" -> mathThink = completed;
+            case "physScienceLab" -> physScienceLab = completed;
+            case "socialScience" -> socialScience = completed;
+            case "racePowJust" -> racePowJust = completed;
+            case "civLifeEthics" -> civLifeEthics = completed;
+            case "environment" -> enviroment = completed;
+            case "globalPerspec" -> globalPerspec = completed;
+            case "techSociety" -> techSociety = completed;
+            case "firstYearWriting" -> FirstYearWritingRequirement = completed;
+            case "generalWriting" -> GeneralWritingRequirement = completed;
+            case "upperDivisionWriting" -> GeneralUpperDivisionWritingRequirement = completed;
+            case "upperDivisionWritingInMajor" -> UpperDivisionWritingRequirementWithinMajor = completed;
+            default -> throw new IllegalArgumentException("Unknown requirement: " + key);
+        }
+    }
+
     public void setCourseElecCredits(int courseElecCredits) {
         if (courseElecCredits < 0) throw new IllegalArgumentException("Elective credits can't be negative");
         this.courseElecCredits = courseElecCredits;
@@ -167,7 +298,8 @@ public class Requirements {
     }
 
     //Switch to a different major. Course progress is reset (the course lists are different), and elective
-    //credits reset to the new major's requirement. Total remaining credits are left alone.
+    //credits reset to the new major's requirement. Liberal Education, other classes and transfer credits stay.
+    //Total remaining credits goes back up by the checked courses' credits (the service recalculates it).
     public void changeMajor(String newMajorName) {
         if (!buildMajorMap().containsKey(newMajorName)) {
             throw new IllegalArgumentException("Unknown major: " + newMajorName);

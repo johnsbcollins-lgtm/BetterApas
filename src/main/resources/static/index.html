@@ -38,7 +38,8 @@
       <p>BetterApas helps you keep track of where you stand on your degree, in one simple checklist.</p>
       <ol>
         <li><strong>Pick your major</strong> and the app shows the courses it requires, grouped by category.</li>
-        <li><strong>Check off the courses you've taken</strong> and enter how many total and elective credits you still need.</li>
+        <li><strong>Check off the courses you've taken.</strong> Each one lowers your credits remaining by its credits. Add any other classes you've taken, plus transfer, PSEO/dual enrollment, and AP credits.</li>
+        <li><strong>Tick off your Liberal Education requirements:</strong> the diversified core, the thematic core, and writing intensive courses.</li>
         <li><strong>See what's left:</strong> a summary of the courses you still have to take and the credits remaining.</li>
       </ol>
       <p>Your progress is saved to your account, so it's there the next time you log in.</p>
@@ -51,14 +52,37 @@
     <h2>My courses</h2>
     <p><label>Major
       <select id="major-select" class="major-select"></select></label></p>
-    <!-- Credit counts are edited by hand; ticking courses doesn't change them -->
-    <form id="credits-form">
-      <h2>Credits</h2>
-      <label>Total credits remaining <input name="remainingCredits" type="number" min="0" max="999" required></label>
-      <label>Elective credits remaining <input name="electiveCredits" type="number" min="0" max="999" required></label>
-      <button>Save credits</button> <span id="credits-status"></span>
+    <h2>Credits</h2>
+    <!-- Total credits remaining is calculated by the server, never typed in:
+         120 - (checked courses + other classes taken + transfer/PSEO/AP credits) -->
+    <p class="big">Total credits remaining: <strong id="remaining-credits"></strong> of <span id="total-credits"></span></p>
+    <p id="credit-breakdown" class="muted"></p>
+
+    <form id="transfer-form" class="inline-form">
+      <label>Transfer, PSEO/Dual Enrollment &amp; AP credits
+        <input name="credits" type="number" min="0" max="300" required></label>
+      <button>Save</button> <span class="status"></span>
     </form>
+    <form id="elective-form" class="inline-form">
+      <label>Elective credits remaining
+        <input name="credits" type="number" min="0" max="300" required></label>
+      <button>Save</button> <span class="status"></span>
+    </form>
+
+    <h2>Major requirements</h2>
     <div id="requirements"></div>
+
+    <h2>Other classes taken</h2>
+    <p class="muted">Classes that aren't in the lists above. Each one lowers your credits remaining; removing it gives them back.</p>
+    <ul id="taken-courses"></ul>
+    <form id="taken-form" class="inline-form">
+      <input name="name" placeholder="Class, e.g. PSY 1001" maxlength="100" required>
+      <input name="credits" type="number" min="1" max="20" placeholder="Credits" required>
+      <button>Add class</button>
+    </form>
+
+    <h2>Liberal Education</h2>
+    <div id="gen-ed"></div>
     <p><a class="button" href="#remaining">See remaining courses &amp; credits</a></p>
     </section>
 

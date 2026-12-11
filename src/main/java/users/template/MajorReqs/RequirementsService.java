@@ -5,11 +5,91 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.util.List;
+import java.util.function.Consumer;
+
 @Service
 public class RequirementsService {
     private final RequirementsRepository requirementsRepository;
-    public RequirementsService(RequirementsRepository requirementsRepository) {
+    private final TakenCourseRepository takenCourseRepository;
+    public RequirementsService(RequirementsRepository requirementsRepository,
+                               TakenCourseRepository takenCourseRepository) {
         this.requirementsRepository = requirementsRepository;
+        this.takenCourseRepository = takenCourseRepository;
+    }
+
+    //---- Reading ----
+    public RequirementsView view(long userId) {
+        return toView(getRequirementsByUserId(userId));
+    }
+
+    //Builds the frontend snapshot. Credit numbers are calculated fresh, never trusted from storage.
+    private RequirementsView toView(Requirements r) {
+        List<RequirementsView.TakenCourseView> taken = takenCourseRepository.findByRequirementsIdOrderByIdAsc(r.getId())
+                .stream().map(t -> new RequirementsView.TakenCourseView(t.getId(), t.getName(), t.getCredits())).toList();
+        int otherClassCredits = taken.stream().mapToInt(RequirementsView.TakenCourseView::credits).sum();
+        return new RequirementsView(r.getMajorName(),
+                r.getMajorReqCourses(), r.getCoursesCompleted(),
+                r.getMajorCourses(), r.getMajCoursesCompleted(),
+                r.getCourseElecCredits(),
+                Requirements.DEFAULT_TOTAL_CREDITS, r.calculateRemainingCredits(otherClassCredits),
+                r.checkedCourseCredits(), otherClassCredits, r.getTransferCredits(),
+                taken,
+                r.getDiversifiedCore(), r.isDiversifiedCoreComplete(),
+                r.getThematicCore(), r.isThematicCoreComplete(), Requirements.OTHER_THEMES_REQUIRED,
+                r.getWritingRequirements(), r.isWritingComplete());
+    }
+
+    //---- Writing ----
+    //Every change goes through here: lock the row, apply the change, recalculate remaining credits, return the view.
+    //IllegalArgumentException from the entity (bad index, negative number, unknown key) becomes a 400.
+    private RequirementsView change(long userId, Consumer<Requirements> change) {
+        Requirements requirements = lockRequirementsByUserId(userId);
+        try {
+            change.accept(requirements);
+        } catch (IllegalArgumentException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage());
+        }
+        requirements.recalculateRemainingCredits((int) takenCourseRepository.sumCredits(requirements.getId()));
+        return toView(requirements);
+    }
+
+    @Transactional
+    public RequirementsView setCourseCompleted(long userId, int category, int index, boolean completed) {
+        return change(userId, r -> r.setCourseAsCompleted(category, index, completed));
+    }
+    @Transactional
+    public RequirementsView setMajorCourseCompleted(long userId, int index, boolean completed) {
+        return change(userId, r -> r.setMajorCourseAsCompleted(index, completed));
+    }
+    @Transactional
+    public RequirementsView setGenEd(long userId, String key, boolean completed) {
+        return change(userId, r -> r.setGenEd(key, completed));
+    }
+    @Transactional
+    public RequirementsView changeMajor(long userId, String newMajor) {
+        return change(userId, r -> r.changeMajor(newMajor));
+    }
+    //One of the two ways to lower total credits remaining: transfer + PSEO/dual enrollment + AP, as one number
+    @Transactional
+    public RequirementsView setTransferCredits(long userId, int credits) {
+        return change(userId, r -> r.setTransferCredits(credits));
+    }
+    //Elective credits stay fully manual
+    @Transactional
+    public RequirementsView setElectiveCredits(long userId, int credits) {
+        return change(userId, r -> r.setCourseElecCredits(credits));
+    }
+    //The other way: add a class taken (name + credits). Deleting it gives the credits back.
+    @Transactional
+    public RequirementsView addTakenCourse(long userId, String name, int credits) {
+        return change(userId, r -> takenCourseRepository.save(new TakenCourse(r, name.trim(), credits)));
+    }
+    @Transactional
+    public RequirementsView deleteTakenCourse(long userId, long takenCourseId) {
+        return change(userId, r -> takenCourseRepository.delete(
+                takenCourseRepository.findByIdAndRequirementsId(takenCourseId, r.getId())
+                        .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Class not found"))));
     }
 
     public Requirements getRequirementsByUserId(long userId) {
@@ -45,69 +125,9 @@ public class RequirementsService {
     public int getRemainingCredits(long userID){
         return getRequirementsByUserId(userID).getRemainingCredits();
     }
-    //Subtract credits the user just completed from what they still need
+    //Subtract elective credits the user just completed (elective credits are manual; not called by the frontend)
     @Transactional
-    public Requirements updateRemainingCredits(long userID, int completedCredits){
-        Requirements requirements = lockRequirementsByUserId(userID);
-        applyCredits(() -> requirements.setRemainingCredits(requirements.getRemainingCredits() - completedCredits));
-        return requirements;
-    }
-    @Transactional
-    public Requirements updateElectiveCredits(long userID, int completedCredits){
-        Requirements requirements = lockRequirementsByUserId(userID);
-        applyCredits(() -> requirements.setCourseElecCredits(requirements.getCourseElecCredits() - completedCredits));
-        return requirements;
-    }
-    @Transactional
-    public Requirements changeMajor(long userID, String newMajor){
-        Requirements requirements = lockRequirementsByUserId(userID);
-        try {
-            requirements.changeMajor(newMajor);
-        } catch (IllegalArgumentException e) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage());
-        }
-        return requirements;
-    }
-
-    //Set both counts directly (what the frontend uses)
-    @Transactional
-    public Requirements setCredits(long userID, int remainingCredits, int electiveCredits){
-        Requirements requirements = lockRequirementsByUserId(userID);
-        applyCredits(() -> {
-            requirements.setRemainingCredits(remainingCredits);
-            requirements.setCourseElecCredits(electiveCredits);
-        });
-        return requirements;
-    }
-    //turns "can't be negative" into a 400 response instead of a 500
-    private void applyCredits(Runnable change) {
-        try {
-            change.run();
-        } catch (IllegalArgumentException e) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage());
-        }
-    }
-
-    //@Transactional: the loaded entity is "managed", so changes to it are saved automatically at the end
-    @Transactional
-    public Requirements setCourseCompleted(long userId, int category, int index, boolean completed) {
-        Requirements requirements = lockRequirementsByUserId(userId);
-        try {
-            requirements.setCourseAsCompleted(category, index, completed);
-        } catch (IllegalArgumentException e) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage());
-        }
-        return requirements;
-    }
-
-    @Transactional
-    public Requirements setMajorCourseCompleted(long userId, int index, boolean completed) {
-        Requirements requirements = lockRequirementsByUserId(userId);
-        try {
-            requirements.setMajorCourseAsCompleted(index, completed);
-        } catch (IllegalArgumentException e) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage());
-        }
-        return requirements;
+    public RequirementsView updateElectiveCredits(long userID, int completedCredits){
+        return change(userID, r -> r.setCourseElecCredits(r.getCourseElecCredits() - completedCredits));
     }
 }

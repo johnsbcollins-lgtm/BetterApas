@@ -14,9 +14,45 @@ async function api(path, options = {}) {
   return body;
 }
 
+// Saves a change and redraws the numbers from the server's answer.
+// When several saves overlap (e.g. ticking boxes quickly), the server may process them in any order,
+// so no single answer is guaranteed to be the newest state. In that case, wait until all of them have
+// finished and then load the real state once. A save on its own just uses its own answer.
+let savesInFlight = 0;
+let savesOverlapped = false;
+async function save(path, method, body) {
+  savesInFlight++;
+  if (savesInFlight > 1) savesOverlapped = true;
+  let view, error;
+  try {
+    view = await api(path, { method, body: body === undefined ? undefined : JSON.stringify(body) });
+  } catch (e) { error = e; }
+  savesInFlight--;
+  if (savesInFlight === 0) {
+    if (savesOverlapped || error) {
+      savesOverlapped = false;
+      try {
+        const fresh = await api("/api/requirements");
+        if (savesInFlight === 0) renderSummary(fresh); // a newer save started meanwhile: it will redraw
+      } catch (_) { /* the error below is the one to show */ }
+    } else {
+      renderSummary(view);
+    }
+  }
+  if (error) throw error;
+  return view;
+}
+
 function showMessage(text) { $("message").textContent = text || ""; }
 
 function formData(form) { return Object.fromEntries(new FormData(form)); }
+
+function el(tag, text, className) {
+  const node = document.createElement(tag);
+  if (text !== undefined) node.textContent = text;
+  if (className) node.className = className;
+  return node;
+}
 
 async function handleAuth(event, path) {
   event.preventDefault();
@@ -51,7 +87,7 @@ async function showPage() {
   if (!token) return;
   const page = currentPage();
   showMessage("");
-  // remaining is built from fresh data, since checkboxes on the courses page save straight to the server
+  // remaining is built from fresh data, since the courses page saves straight to the server
   if (page === "remaining") {
     try { renderRemaining(await api("/api/requirements")); } catch (e) { showMessage(e.message); }
   }
@@ -59,11 +95,142 @@ async function showPage() {
   window.scrollTo(0, 0);
 }
 
-// Course strings end with ": <credits>", e.g. "FINA 3001 – Finance Fundamentals: 3"
-function courseCredits(course) {
-  const match = /:\s*(\d+)\s*$/.exec(course);
-  return match ? Number(match[1]) : 0;
+// ---- Courses page ----
+
+// A fieldset of checkboxes. items: [{label, completed}]. onToggle(index, checked) must return a promise;
+// if it fails the box is flipped back.
+function checklist(title, items, onToggle) {
+  const fieldset = el("fieldset");
+  fieldset.append(el("legend", title));
+  items.forEach((item, i) => {
+    const label = el("label");
+    const box = el("input");
+    box.type = "checkbox";
+    box.checked = item.completed;
+    box.addEventListener("change", () => {
+      showMessage("");
+      onToggle(i, box.checked).catch((e) => { box.checked = !box.checked; showMessage(e.message); });
+    });
+    label.append(box, " " + item.label);
+    fieldset.append(label);
+  });
+  return fieldset;
 }
+
+// Draws everything on the courses page, including checkboxes. Used on load and after switching major.
+function renderCourses(r) {
+  $("major-select").value = r.majorName;
+  $("major-select").dataset.current = r.majorName;
+
+  const container = $("requirements");
+  container.replaceChildren();
+  r.reqCourses.forEach((courses, cat) => {
+    const items = courses.map((label, i) => ({ label, completed: r.coursesCompleted[cat][i] === 1 }));
+    container.append(checklist(CATEGORY_NAMES[cat] || "Category " + (cat + 1), items,
+      (i, done) => save(`/api/requirements/courses/${cat}/${i}?completed=${done}`, "PUT")));
+  });
+  const majorItems = r.majorCourses.map((label, i) => ({ label, completed: r.majCoursesCompleted[i] === 1 }));
+  container.append(checklist(r.majorName + " Specific Courses", majorItems,
+    (i, done) => save(`/api/requirements/major-courses/${i}?completed=${done}`, "PUT")));
+
+  const genEd = $("gen-ed");
+  genEd.replaceChildren();
+  genEdGroups(r).forEach((group) => {
+    const fieldset = checklist(group.title, group.items,
+      (i, done) => save(`/api/requirements/gen-ed/${group.items[i].key}?completed=${done}`, "PUT"));
+    if (group.rule) fieldset.insertBefore(el("p", group.rule, "muted"), fieldset.children[1]);
+    const status = el("p", "", "requirement-status");
+    status.id = "status-" + group.id;
+    fieldset.append(status);
+    genEd.append(fieldset);
+  });
+
+  $("transfer-form").credits.value = r.transferCredits;
+  $("elective-form").credits.value = r.courseElecCredits;
+  renderSummary(r);
+}
+
+function genEdGroups(r) {
+  return [
+    { id: "diversified", title: "Diversified Core", items: r.diversifiedCore, complete: r.diversifiedCoreComplete },
+    { id: "thematic", title: "Thematic Core", items: r.thematicCore, complete: r.thematicCoreComplete,
+      rule: "Race, Power, and Justice in the United States is required, plus any " + r.otherThemesRequired + " of the other 4." },
+    { id: "writing", title: "Writing Intensive", items: r.writingRequirements, complete: r.writingComplete },
+  ];
+}
+
+// Thematic core: what's still needed, e.g. "Race, Power, and Justice + 1 more theme"
+function thematicNeeds(r) {
+  const [rpj, ...others] = r.thematicCore;
+  const othersLeft = Math.max(0, r.otherThemesRequired - others.filter((t) => t.completed).length);
+  const needs = [];
+  if (!rpj.completed) needs.push("Race, Power, and Justice in the United States");
+  if (othersLeft > 0) needs.push(othersLeft + " more of: " + others.filter((t) => !t.completed).map((t) => t.label).join(", "));
+  return needs;
+}
+
+// Redraws the numbers and statuses (not the checkboxes) from a server response.
+function renderSummary(r) {
+  $("remaining-credits").textContent = r.remainingCredits;
+  $("total-credits").textContent = r.totalCreditsRequired;
+  $("credit-breakdown").textContent =
+    "Earned: " + r.checkedCourseCredits + " from checked courses · " +
+    r.otherClassCredits + " from other classes · " +
+    r.transferCredits + " transfer/PSEO/AP";
+
+  const list = $("taken-courses");
+  list.replaceChildren();
+  if (r.takenCourses.length === 0) list.append(el("li", "None added yet", "muted"));
+  r.takenCourses.forEach((course) => {
+    const li = el("li", course.name + " — " + course.credits + " credit" + (course.credits === 1 ? "" : "s"));
+    const remove = el("button", "Remove");
+    remove.type = "button";
+    remove.addEventListener("click", () => {
+      showMessage("");
+      remove.disabled = true;
+      save(`/api/requirements/taken-courses/${course.id}`, "DELETE")
+        .catch((e) => { remove.disabled = false; showMessage(e.message); });
+    });
+    li.append(remove);
+    list.append(li);
+  });
+
+  genEdGroups(r).forEach((group) => {
+    const status = $("status-" + group.id);
+    if (!status) return;
+    const left = group.id === "thematic" ? thematicNeeds(r).join("; ") : group.items.filter((i) => !i.completed).length + " left";
+    status.textContent = group.complete ? "Complete ✓" : "Still needed: " + left;
+    status.className = "requirement-status" + (group.complete ? " done" : "");
+  });
+}
+
+// Small number forms (transfer credits, elective credits): PUT {credits: n}
+function numberForm(formId, path) {
+  $(formId).addEventListener("submit", async (event) => {
+    event.preventDefault();
+    showMessage("");
+    const form = event.target;
+    const status = form.querySelector(".status");
+    status.textContent = "";
+    try {
+      await save(path, "PUT", { credits: Number(form.credits.value) });
+      status.textContent = "Saved";
+    } catch (e) { showMessage(e.message); }
+  });
+}
+
+async function addTakenCourse(event) {
+  event.preventDefault();
+  showMessage("");
+  const form = event.target;
+  try {
+    await save("/api/requirements/taken-courses", "POST", { name: form.name.value, credits: Number(form.credits.value) });
+    form.reset();
+    form.name.focus();
+  } catch (e) { showMessage(e.message); }
+}
+
+// ---- Remaining page ----
 
 function renderRemaining(r) {
   const container = $("remaining");
@@ -79,97 +246,35 @@ function renderRemaining(r) {
   });
 
   const courseCount = groups.reduce((n, g) => n + g.left.length, 0);
-  const courseCreditSum = groups.reduce((n, g) => n + g.left.reduce((c, course) => c + courseCredits(course), 0), 0);
 
-  const summary = document.createElement("ul");
+  const summary = el("ul");
   [
-    "Total credits remaining: " + r.remainingCredits,
+    "Total credits remaining: " + r.remainingCredits + " of " + r.totalCreditsRequired,
     "Elective credits remaining: " + r.courseElecCredits,
-    "Required courses left: " + courseCount + " (" + courseCreditSum + " credits)",
-  ].forEach((text) => {
-    const li = document.createElement("li");
-    li.textContent = text;
-    summary.append(li);
-  });
+    "Required major courses left: " + courseCount,
+  ].forEach((text) => summary.append(el("li", text)));
   container.append(summary);
 
-  groups.forEach((g) => {
-    const heading = document.createElement("h3");
-    heading.textContent = g.title;
-    container.append(heading);
-    if (g.left.length === 0) {
-      const done = document.createElement("p");
-      done.className = "done";
-      done.textContent = "All done ✓";
-      container.append(done);
-      return;
-    }
-    const list = document.createElement("ul");
-    g.left.forEach((course) => {
-      const li = document.createElement("li");
-      li.textContent = course;
-      list.append(li);
-    });
+  const listSection = (title, items) => {
+    container.append(el("h3", title));
+    if (items.length === 0) { container.append(el("p", "All done ✓", "done")); return; }
+    const list = el("ul");
+    items.forEach((text) => list.append(el("li", text)));
     container.append(list);
-  });
-}
+  };
 
-function checklist(title, courses, completed, onToggle) {
-  const fieldset = document.createElement("fieldset");
-  const legend = document.createElement("legend");
-  legend.textContent = title;
-  fieldset.append(legend);
-  courses.forEach((course, i) => {
-    const label = document.createElement("label");
-    const box = document.createElement("input");
-    box.type = "checkbox";
-    box.checked = completed[i] === 1;
-    box.addEventListener("change", () => onToggle(i, box.checked).catch((e) => { box.checked = !box.checked; showMessage(e.message); }));
-    label.append(box, " " + course);
-    fieldset.append(label);
-  });
-  return fieldset;
-}
+  groups.forEach((g) => listSection(g.title, g.left));
 
-function renderRequirements(r) {
-  $("major-select").value = r.majorName;
-  $("major-select").dataset.current = r.majorName;
-  const container = $("requirements");
-  container.replaceChildren();
-  r.reqCourses.forEach((courses, cat) => {
-    container.append(checklist(CATEGORY_NAMES[cat] || "Category " + (cat + 1), courses, r.coursesCompleted[cat],
-      (i, done) => api(`/api/requirements/courses/${cat}/${i}?completed=${done}`, { method: "PUT" })));
-  });
-  container.append(checklist(r.majorName + " Specific Courses", r.majorCourses, r.majCoursesCompleted,
-    (i, done) => api(`/api/requirements/major-courses/${i}?completed=${done}`, { method: "PUT" })));
-  const form = $("credits-form");
-  form.remainingCredits.value = r.remainingCredits;
-  form.electiveCredits.value = r.courseElecCredits;
-}
-
-async function saveCredits(event) {
-  event.preventDefault();
-  showMessage("");
-  $("credits-status").textContent = "";
-  const form = event.target;
-  try {
-    const r = await api("/api/requirements/credits", {
-      method: "PUT",
-      body: JSON.stringify({
-        remainingCredits: Number(form.remainingCredits.value),
-        electiveCredits: Number(form.electiveCredits.value),
-      }),
-    });
-    form.remainingCredits.value = r.remainingCredits;
-    form.electiveCredits.value = r.courseElecCredits;
-    $("credits-status").textContent = "Saved";
-  } catch (e) { showMessage(e.message); }
+  container.append(el("h2", "Liberal Education"));
+  listSection("Diversified Core", r.diversifiedCore.filter((i) => !i.completed).map((i) => i.label));
+  listSection("Thematic Core", r.thematicCoreComplete ? [] : thematicNeeds(r));
+  listSection("Writing Intensive", r.writingRequirements.filter((i) => !i.completed).map((i) => i.label));
 }
 
 async function showApp() {
   const [me, reqs] = await Promise.all([api("/api/users/me"), api("/api/requirements")]);
   $("user-email").textContent = me.email;
-  renderRequirements(reqs);
+  renderCourses(reqs);
   $("auth-view").hidden = true;
   $("app-view").hidden = false;
   await showPage();
@@ -186,21 +291,24 @@ async function loadMajors() {
 async function changeMajor(event) {
   const select = event.target;
   const previous = select.dataset.current;
-  if (!confirm("Switch to " + select.value + "? Your course checkmarks and elective credits will reset.")) {
+  if (!confirm("Switch to " + select.value + "? Your major course checkmarks and elective credits will reset. " +
+      "Liberal Education, other classes, and transfer credits are kept.")) {
     select.value = previous;
     return;
   }
   showMessage("");
   try {
-    renderRequirements(await api("/api/requirements/major", { method: "PUT", body: JSON.stringify({ major: select.value }) }));
+    renderCourses(await api("/api/requirements/major", { method: "PUT", body: JSON.stringify({ major: select.value }) }));
   } catch (e) { select.value = previous; showMessage(e.message); }
 }
 
 $("login-form").addEventListener("submit", (e) => handleAuth(e, "/api/auth/login"));
 $("register-form").addEventListener("submit", (e) => handleAuth(e, "/api/auth/register"));
 $("logout").addEventListener("click", logout);
-$("credits-form").addEventListener("submit", saveCredits);
 $("major-select").addEventListener("change", changeMajor);
+$("taken-form").addEventListener("submit", addTakenCourse);
+numberForm("transfer-form", "/api/requirements/transfer-credits");
+numberForm("elective-form", "/api/requirements/elective-credits");
 window.addEventListener("hashchange", showPage);
 
 loadMajors()

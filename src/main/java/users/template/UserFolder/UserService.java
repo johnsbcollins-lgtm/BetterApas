@@ -5,6 +5,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
+import users.template.MajorReqs.CourseCatalog;
 import users.template.MajorReqs.Requirements;
 import users.template.MajorReqs.RequirementsRepository;
 /*
@@ -19,12 +20,14 @@ public class UserService {
     private final UserRepo userRepo;
     private final RequirementsRepository requirementsRepository;
     private final PasswordEncoder passwordEncoder;
+    private final CourseCatalog catalog;
 
     public UserService(UserRepo userRepo, RequirementsRepository requirementsRepository,
-                       PasswordEncoder passwordEncoder){
+                       PasswordEncoder passwordEncoder, CourseCatalog catalog){
         this.userRepo = userRepo;
         this.requirementsRepository = requirementsRepository;
         this.passwordEncoder = passwordEncoder;
+        this.catalog = catalog;
     }
 
     public User getUser(long id) {
@@ -38,12 +41,10 @@ public class UserService {
         if (userRepo.existsByEmail(email)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "An account with that email already exists");
         }
+        CourseCatalog.MajorInfo major = catalog.major(request.major())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unknown major: " + request.major()));
         User user = userRepo.save(new User(email, passwordEncoder.encode(request.password())));
-        try {
-            requirementsRepository.save(new Requirements(request.major(), user));
-        } catch (IllegalArgumentException e) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage());
-        }
+        requirementsRepository.save(new Requirements(user, major.name(), major.electiveCredits()));
         return user;
     }
 

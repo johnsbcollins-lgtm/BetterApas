@@ -2,11 +2,9 @@
 const $ = (id) => document.getElementById(id);
 let token = localStorage.getItem("token");
 
-// Headings for each group of required classes come from the backend (each college names its own),
-// e.g. "Prerequisites", "Carlson Required Classes 1", "CSE Required Classes"
-function categoryName(r, cat) {
-  return (r.categoryNames && r.categoryNames[cat]) || "Category " + (cat + 1);
-}
+// Course codes contain a space ("ACCT 5101"), so they're encoded when they go in a URL
+const courseUrl = (kind, code, checked) =>
+  `/api/requirements/${kind}/${encodeURIComponent(code)}?completed=${checked}`;
 
 async function api(path, options = {}) {
   const headers = { "Content-Type": "application/json" };
@@ -122,30 +120,43 @@ function saveBox(checked, onToggle) {
   return box;
 }
 
-// A fieldset of checkboxes. items: [{label, completed}]. onToggle(index, checked) must return a promise.
-// Courses can also have prereq (text, "" = none) and prereqDone; then a prerequisites line with its own
-// "Done" box is shown under the course, saved through onPrereqToggle(index, checked).
-function checklist(title, items, onToggle, onPrereqToggle) {
+// A fieldset of plain checkboxes (Liberal Education). items: [{label, completed}].
+// onToggle(index, checked) must return a promise.
+function checklist(title, items, onToggle) {
   const fieldset = el("fieldset");
   fieldset.append(el("legend", title));
   items.forEach((item, i) => {
     const label = el("label");
     label.append(saveBox(item.completed, (done) => onToggle(i, done)), " " + item.label);
-    if (item.prereq === undefined) { fieldset.append(label); return; }
-
-    const course = el("div", "", "course");
-    const prereq = el("div", "", "prereq");
-    if (item.prereq) {
-      const doneLabel = el("label");
-      doneLabel.append(saveBox(item.prereqDone, (done) => onPrereqToggle(i, done)), " Done");
-      prereq.append("Prerequisites: " + item.prereq, doneLabel);
-    } else {
-      prereq.append("Prerequisites: none");
-    }
-    course.append(label, prereq);
-    fieldset.append(course);
+    fieldset.append(label);
   });
   return fieldset;
+}
+
+// One required course: the big "taken" box, and under it the prerequisites with the small "done" box.
+// The small box's state is filled in by updateCourses(), which also runs after every save, because
+// checking one course can automatically meet another course's prerequisites.
+function courseRow(course) {
+  const row = el("div", "", "course");
+  row.dataset.code = course.code;
+  const label = el("label");
+  const taken = saveBox(course.completed, (done) => save(courseUrl("courses", course.code, done), "PUT"));
+  taken.classList.add("taken-box");
+  label.append(taken, " " + course.label);
+  row.append(label);
+
+  const prereq = el("div", "", "prereq");
+  if (course.hasPrereqs) {
+    const doneLabel = el("label");
+    const box = saveBox(false, (done) => save(courseUrl("prereqs", course.code, done), "PUT"));
+    box.classList.add("prereq-box");
+    doneLabel.append(box, el("span", "", "prereq-label"));
+    prereq.append("Prerequisites: " + course.prereqText, doneLabel, el("div", "", "still-needed"));
+  } else {
+    prereq.append("Prerequisites: none");
+  }
+  row.append(prereq);
+  return row;
 }
 
 // Draws everything on the courses page, including checkboxes. Used on load and after switching major.
@@ -155,22 +166,12 @@ function renderCourses(r) {
 
   const container = $("requirements");
   container.replaceChildren();
-  r.reqCourses.forEach((courses, cat) => {
-    const items = courses.map((label, i) => ({
-      label, completed: r.coursesCompleted[cat][i] === 1,
-      prereq: r.reqPrereqs[cat][i], prereqDone: r.prereqsCompleted[cat][i] === 1,
-    }));
-    container.append(checklist(categoryName(r, cat), items,
-      (i, done) => save(`/api/requirements/courses/${cat}/${i}?completed=${done}`, "PUT"),
-      (i, done) => save(`/api/requirements/prereqs/${cat}/${i}?completed=${done}`, "PUT")));
+  r.groups.forEach((group) => {
+    const fieldset = el("fieldset");
+    fieldset.append(el("legend", group.name));
+    group.courses.forEach((course) => fieldset.append(courseRow(course)));
+    container.append(fieldset);
   });
-  const majorItems = r.majorCourses.map((label, i) => ({
-    label, completed: r.majCoursesCompleted[i] === 1,
-    prereq: r.majorPrereqs[i], prereqDone: r.majPrereqsCompleted[i] === 1,
-  }));
-  container.append(checklist(r.majorName + " Specific Courses", majorItems,
-    (i, done) => save(`/api/requirements/major-courses/${i}?completed=${done}`, "PUT"),
-    (i, done) => save(`/api/requirements/major-prereqs/${i}?completed=${done}`, "PUT")));
 
   const genEd = $("gen-ed");
   genEd.replaceChildren();
@@ -216,6 +217,7 @@ function renderSummary(r) {
     "Earned: " + r.checkedCourseCredits + " from checked courses · " +
     r.otherClassCredits + " from other classes · " +
     r.transferCredits + " transfer/PSEO/AP";
+  updateCourses(r);
   $("prereq-status").textContent =
     "Prerequisites done for " + r.prereqCoursesDone + " of " + r.prereqCoursesTotal + " courses that have them.";
 
@@ -243,6 +245,26 @@ function renderSummary(r) {
     status.textContent = group.complete ? "Complete ✓" : "Still needed: " + left;
     status.className = "requirement-status" + (group.complete ? " done" : "");
   });
+}
+
+// Sets every course's boxes from a server response. A course can be in two groups (shown twice), so this
+// updates every row with that code.
+function updateCourses(r) {
+  r.groups.forEach((group) => group.courses.forEach((course) => {
+    document.querySelectorAll(`#requirements .course[data-code="${course.code}"]`).forEach((row) => {
+      row.querySelector(".taken-box").checked = course.completed;
+      const box = row.querySelector(".prereq-box");
+      if (!box) return;
+      box.checked = course.prereqsDone;
+      // met automatically: shown checked and locked (it unlocks again if you uncheck the courses it needs)
+      box.disabled = course.prereqsAuto;
+      row.querySelector(".prereq-label").textContent = course.prereqsAuto ? " Done (automatic)" : " Done";
+      const needed = row.querySelector(".still-needed");
+      // not shown once the course is taken: by then it doesn't matter
+      needed.textContent = !course.completed && !course.prereqsDone && course.prereqsStillNeeded.length
+        ? "Still need: " + course.prereqsStillNeeded.join("; ") : "";
+    });
+  }));
 }
 
 // Small number forms (transfer credits, elective credits): PUT {credits: n}
@@ -278,17 +300,12 @@ function renderRemaining(r) {
   container.replaceChildren();
 
   // Each course still to take, marked with whether its prerequisites are done
-  const ready = (prereq, done) => !prereq ? "no prerequisites" : done ? "prerequisites done ✓" : "prerequisites not done yet";
-  const groups = r.reqCourses.map((courses, cat) => ({
-    title: categoryName(r, cat),
-    left: courses.map((c, i) => ({ c, i })).filter(({ i }) => r.coursesCompleted[cat][i] !== 1)
-      .map(({ c, i }) => c + " — " + ready(r.reqPrereqs[cat][i], r.prereqsCompleted[cat][i] === 1)),
+  const ready = (c) => !c.hasPrereqs ? "no prerequisites"
+    : c.prereqsDone ? "prerequisites done ✓" : "prerequisites not done yet";
+  const groups = r.groups.map((g) => ({
+    title: g.name,
+    left: g.courses.filter((c) => !c.completed).map((c) => c.label + " — " + ready(c)),
   }));
-  groups.push({
-    title: r.majorName + " Specific Courses",
-    left: r.majorCourses.map((c, i) => ({ c, i })).filter(({ i }) => r.majCoursesCompleted[i] !== 1)
-      .map(({ c, i }) => c + " — " + ready(r.majorPrereqs[i], r.majPrereqsCompleted[i] === 1)),
-  });
 
   const courseCount = groups.reduce((n, g) => n + g.left.length, 0);
 
@@ -319,27 +336,20 @@ function renderRemaining(r) {
 
 // ---- Potential Classes For Next Semester page ----
 
-// Every required course in the user's lists, with its group, prerequisites and checkbox states
+// Every required course in the user's lists, once each (a course can be in two groups), with its group
 function allCourses(r) {
-  const courses = [];
-  r.reqCourses.forEach((list, cat) => list.forEach((name, i) => courses.push({
-    group: categoryName(r, cat), name, prereq: r.reqPrereqs[cat][i],
-    taken: r.coursesCompleted[cat][i] === 1, prereqDone: r.prereqsCompleted[cat][i] === 1,
-  })));
-  r.majorCourses.forEach((name, i) => courses.push({
-    group: r.majorName + " Specific Courses", name, prereq: r.majorPrereqs[i],
-    taken: r.majCoursesCompleted[i] === 1, prereqDone: r.majPrereqsCompleted[i] === 1,
-  }));
-  return courses;
+  const seen = new Set();
+  return r.groups.flatMap((g) => g.courses.map((c) => ({ ...c, group: g.name })))
+    .filter((c) => !seen.has(c.code) && seen.add(c.code));
 }
 
 // Not taken yet, and prerequisites either done or none
 function renderNext(r) {
   const container = $("next-classes");
   container.replaceChildren();
-  const remaining = allCourses(r).filter((c) => !c.taken);
-  const ready = remaining.filter((c) => !c.prereq || c.prereqDone);
-  const credits = ready.reduce((sum, c) => sum + Number((c.name.match(/:\s*(\d+)\s*$/) || [0, 0])[1]), 0);
+  const remaining = allCourses(r).filter((c) => !c.completed);
+  const ready = remaining.filter((c) => c.prereqsDone);
+  const credits = ready.reduce((sum, c) => sum + c.credits, 0);
 
   const summary = el("ul");
   [
@@ -359,8 +369,9 @@ function renderNext(r) {
     container.append(el("h3", group));
     const list = el("ul");
     ready.filter((c) => c.group === group).forEach((c) => {
-      const li = el("li", c.name);
-      li.append(el("div", c.prereq ? "Prerequisites: " + c.prereq + " ✓" : "No prerequisites", "prereq-flag"));
+      const li = el("li", c.label);
+      li.append(el("div", !c.hasPrereqs ? "No prerequisites"
+        : "Prerequisites: " + c.prereqText + (c.prereqsAuto ? " ✓ (automatic)" : " ✓"), "prereq-flag"));
       list.append(li);
     });
     container.append(list);

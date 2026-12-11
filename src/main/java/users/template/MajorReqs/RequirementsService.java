@@ -5,48 +5,94 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.function.Consumer;
+import java.util.function.Function;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 @Service
 public class RequirementsService {
     private final RequirementsRepository requirementsRepository;
     private final TakenCourseRepository takenCourseRepository;
-    public RequirementsService(RequirementsRepository requirementsRepository,
-                               TakenCourseRepository takenCourseRepository) {
+    private final UserCourseRepository userCourseRepository;
+    private final CourseCatalog catalog;
+
+    public RequirementsService(RequirementsRepository requirementsRepository, TakenCourseRepository takenCourseRepository,
+                               UserCourseRepository userCourseRepository, CourseCatalog catalog) {
         this.requirementsRepository = requirementsRepository;
         this.takenCourseRepository = takenCourseRepository;
+        this.userCourseRepository = userCourseRepository;
+        this.catalog = catalog;
     }
 
     //---- Reading ----
+    @Transactional(readOnly = true)
     public RequirementsView view(long userId) {
         return toView(getRequirementsByUserId(userId));
     }
 
-    //Builds the frontend snapshot. Credit numbers are calculated fresh, never trusted from storage.
+    //"ECON 1101 Microeconomics" or "econ1101" -> "ECON 1101", so classes entered under "Other classes taken"
+    //count toward prerequisites
+    private static final Pattern COURSE_CODE = Pattern.compile("^\\s*([A-Za-z]{2,5})\\s*(\\d{4}[A-Za-z]?)\\b");
+    static String courseCodeOf(String name) {
+        Matcher m = COURSE_CODE.matcher(name);
+        return m.find() ? m.group(1).toUpperCase() + " " + m.group(2).toUpperCase() : null;
+    }
+
+    //Builds the frontend snapshot. Every number is calculated fresh from the checkboxes.
     private RequirementsView toView(Requirements r) {
         List<RequirementsView.TakenCourseView> taken = takenCourseRepository.findByRequirementsIdOrderByIdAsc(r.getId())
                 .stream().map(t -> new RequirementsView.TakenCourseView(t.getId(), t.getName(), t.getCredits())).toList();
         int otherClassCredits = taken.stream().mapToInt(RequirementsView.TakenCourseView::credits).sum();
-        return new RequirementsView(r.getMajorName(),
-                r.getMajor().getCollegeName(), r.getMajor().getCollegeFullName(), r.getMajor().getCategoryNames(),
-                r.getMajorReqCourses(), r.getCoursesCompleted(),
-                r.getMajorCourses(), r.getMajCoursesCompleted(),
-                r.getReqPrereqs(), r.getPrereqsCompleted(),
-                r.getMajorPrereqs(), r.getMajPrereqsCompleted(),
-                r.prereqCoursesDone(), r.prereqCoursesTotal(),
+
+        List<CourseCatalog.Group> groups = catalog.groupsFor(r.getMajorName());
+        Set<String> visible = groups.stream().flatMap(g -> g.courseCodes().stream())
+                .collect(Collectors.toCollection(LinkedHashSet::new));
+        Map<String, UserCourse> rows = userCourseRepository.findByRequirementsId(r.getId()).stream()
+                .collect(Collectors.toMap(UserCourse::getCourseCode, Function.identity()));
+
+        //Only courses in the current major's lists count (boxes from a previous major stay saved but hidden)
+        Set<String> checked = visible.stream().filter(c -> rows.containsKey(c) && rows.get(c).isCompleted())
+                .collect(Collectors.toSet());
+        Set<String> completed = new java.util.HashSet<>(checked);
+        taken.forEach(t -> { String code = courseCodeOf(t.name()); if (code != null) completed.add(code); });
+        Set<String> manual = rows.values().stream().filter(UserCourse::isPrereqsChecked)
+                .map(UserCourse::getCourseCode).collect(Collectors.toSet());
+        PrereqResolver prereqs = PrereqResolver.of(catalog, completed, manual);
+
+        List<RequirementsView.GroupView> groupViews = groups.stream().map(g -> new RequirementsView.GroupView(
+                g.name(), g.majorSpecific(), g.courseCodes().stream().map(code -> {
+                    CourseCatalog.Course c = catalog.course(code);
+                    boolean auto = prereqs.isAuto(code);
+                    return new RequirementsView.CourseView(code, c.label(), c.credits(), checked.contains(code),
+                            c.prereqText(), c.hasPrereqs(), prereqs.isManual(code), auto, prereqs.isDone(code),
+                            auto ? List.of() : prereqs.stillNeeded(code));
+                }).toList())).toList();
+
+        //each course counted once, even if it's in two groups
+        int checkedCredits = checked.stream().mapToInt(code -> catalog.course(code).credits()).sum();
+        List<String> withPrereqs = visible.stream().filter(code -> catalog.course(code).hasPrereqs()).toList();
+        int prereqsDone = (int) withPrereqs.stream().filter(prereqs::isDone).count();
+        int remaining = Math.max(0, Requirements.DEFAULT_TOTAL_CREDITS - (checkedCredits + otherClassCredits + r.getTransferCredits()));
+
+        CourseCatalog.College college = catalog.college(catalog.major(r.getMajorName()).orElseThrow().collegeCode());
+        return new RequirementsView(r.getMajorName(), college.code(), college.fullName(), groupViews,
                 r.getCourseElecCredits(),
-                Requirements.DEFAULT_TOTAL_CREDITS, r.calculateRemainingCredits(otherClassCredits),
-                r.checkedCourseCredits(), otherClassCredits, r.getTransferCredits(),
-                taken,
+                Requirements.DEFAULT_TOTAL_CREDITS, remaining, checkedCredits, otherClassCredits, r.getTransferCredits(),
+                taken, prereqsDone, withPrereqs.size(),
                 r.getDiversifiedCore(), r.isDiversifiedCoreComplete(),
                 r.getThematicCore(), r.isThematicCoreComplete(), Requirements.OTHER_THEMES_REQUIRED,
                 r.getWritingRequirements(), r.isWritingComplete());
     }
 
     //---- Writing ----
-    //Every change goes through here: lock the row, apply the change, recalculate remaining credits, return the view.
-    //IllegalArgumentException from the entity (bad index, negative number, unknown key) becomes a 400.
+    //Every change goes through here: lock the user's row, apply the change, return the new view.
+    //IllegalArgumentException (bad course code, negative number, unknown key) becomes a 400.
     private RequirementsView change(long userId, Consumer<Requirements> change) {
         Requirements requirements = lockRequirementsByUserId(userId);
         try {
@@ -54,26 +100,29 @@ public class RequirementsService {
         } catch (IllegalArgumentException e) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage());
         }
-        requirements.recalculateRemainingCredits((int) takenCourseRepository.sumCredits(requirements.getId()));
         return toView(requirements);
     }
 
-    @Transactional
-    public RequirementsView setCourseCompleted(long userId, int category, int index, boolean completed) {
-        return change(userId, r -> r.setCourseAsCompleted(category, index, completed));
+    //The user's row for a course in their current major's lists, created on first click
+    private UserCourse userCourse(Requirements r, String code) {
+        boolean listed = catalog.groupsFor(r.getMajorName()).stream().anyMatch(g -> g.courseCodes().contains(code));
+        if (!listed) throw new IllegalArgumentException("That course isn't in your major's lists: " + code);
+        return userCourseRepository.findByRequirementsIdAndCourseCode(r.getId(), code)
+                .orElseGet(() -> userCourseRepository.save(new UserCourse(r, code)));
     }
+
+    //Big box: checking/unchecking lowers/raises total credits remaining by that course's credits
     @Transactional
-    public RequirementsView setMajorCourseCompleted(long userId, int index, boolean completed) {
-        return change(userId, r -> r.setMajorCourseAsCompleted(index, completed));
+    public RequirementsView setCourseCompleted(long userId, String code, boolean completed) {
+        return change(userId, r -> userCourse(r, code).setCompleted(completed));
     }
-    //"I've done the prerequisites" boxes; they don't change any credit numbers
+    //Small box, by hand. Prerequisites met automatically show as done whatever this says.
     @Transactional
-    public RequirementsView setPrereqsCompleted(long userId, int category, int index, boolean completed) {
-        return change(userId, r -> r.setPrereqsCompleted(category, index, completed));
-    }
-    @Transactional
-    public RequirementsView setMajorPrereqsCompleted(long userId, int index, boolean completed) {
-        return change(userId, r -> r.setMajorPrereqsCompleted(index, completed));
+    public RequirementsView setPrereqsChecked(long userId, String code, boolean checked) {
+        return change(userId, r -> {
+            if (!catalog.course(code).hasPrereqs()) throw new IllegalArgumentException("This course has no prerequisites");
+            userCourse(r, code).setPrereqsChecked(checked);
+        });
     }
     @Transactional
     public RequirementsView setGenEd(long userId, String key, boolean completed) {
@@ -81,7 +130,9 @@ public class RequirementsService {
     }
     @Transactional
     public RequirementsView changeMajor(long userId, String newMajor) {
-        return change(userId, r -> r.changeMajor(newMajor));
+        CourseCatalog.MajorInfo major = catalog.major(newMajor)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Unknown major: " + newMajor));
+        return change(userId, r -> r.changeMajor(major.name(), major.electiveCredits()));
     }
     //One of the two ways to lower total credits remaining: transfer + PSEO/dual enrollment + AP, as one number
     @Transactional
@@ -110,37 +161,11 @@ public class RequirementsService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No requirements found for this user"));
     }
     //For changes: loads the row with a database write lock (SELECT ... FOR UPDATE) held until the transaction ends.
-    //Without it, two saves at the same moment (e.g. ticking two boxes quickly) both load the old row, and the
-    //second one to finish writes its copy over the first, silently losing that change.
+    //Without it, two saves at the same moment (e.g. ticking two boxes quickly) can both create the same
+    //user_course row, or overwrite each other's change.
     //Must be called inside a @Transactional method, or the lock is released immediately.
     private Requirements lockRequirementsByUserId(long userId) {
         return requirementsRepository.lockByUserId(userId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No requirements found for this user"));
-    }
-    public String[][] getCollegeRequirements(long userID){
-        return getRequirementsByUserId(userID).getMajor().getReqCourses();
-    }
-    public String[] getMajorCourses(long userID){
-        return getRequirementsByUserId(userID).getMajor().getMajorCourses();
-    }
-    public int getReqCategories(long userID){
-        return getRequirementsByUserId(userID).getMajor().getReqCategories();
-    }
-    public int getReqCoursesPerCategory(long userID){
-        return getRequirementsByUserId(userID).getMajor().getReqCoursesPerCategory();
-    }
-    public int getNumMajCourses(long userID){
-        return getRequirementsByUserId(userID).getMajor().getNumMajCourses();
-    }
-    public int getCourseElecCredits(long userID){
-        return getRequirementsByUserId(userID).getMajor().getCourseElecCredits();
-    }
-    public int getRemainingCredits(long userID){
-        return getRequirementsByUserId(userID).getRemainingCredits();
-    }
-    //Subtract elective credits the user just completed (elective credits are manual; not called by the frontend)
-    @Transactional
-    public RequirementsView updateElectiveCredits(long userID, int completedCredits){
-        return change(userID, r -> r.setCourseElecCredits(r.getCourseElecCredits() - completedCredits));
     }
 }

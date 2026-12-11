@@ -30,31 +30,19 @@ public class RequirementsController {
         return requirementsService.view(userId);
     }
 
-    //Checking/unchecking a course also lowers/raises total credits remaining by that course's credits.
-    //e.g. PUT /api/requirements/courses/0/2?completed=true
-    @PutMapping("/courses/{category}/{index}")
-    public RequirementsView setCourse(@AuthenticationPrincipal Long userId, @PathVariable int category,
-                                      @PathVariable int index, @RequestParam boolean completed) {
-        return requirementsService.setCourseCompleted(userId, category, index, completed);
+    //Big box: "I've taken this course". Course codes have a space, so it's sent encoded:
+    //e.g. PUT /api/requirements/courses/ACCT%205101?completed=true
+    @PutMapping("/courses/{code}")
+    public RequirementsView setCourse(@AuthenticationPrincipal Long userId, @PathVariable String code,
+                                      @RequestParam boolean completed) {
+        return requirementsService.setCourseCompleted(userId, code, completed);
     }
 
-    @PutMapping("/major-courses/{index}")
-    public RequirementsView setMajorCourse(@AuthenticationPrincipal Long userId, @PathVariable int index,
-                                           @RequestParam boolean completed) {
-        return requirementsService.setMajorCourseCompleted(userId, index, completed);
-    }
-
-    //"I've done the prerequisites for this course" box, e.g. PUT /api/requirements/prereqs/1/0?completed=true
-    @PutMapping("/prereqs/{category}/{index}")
-    public RequirementsView setPrereqs(@AuthenticationPrincipal Long userId, @PathVariable int category,
-                                       @PathVariable int index, @RequestParam boolean completed) {
-        return requirementsService.setPrereqsCompleted(userId, category, index, completed);
-    }
-
-    @PutMapping("/major-prereqs/{index}")
-    public RequirementsView setMajorPrereqs(@AuthenticationPrincipal Long userId, @PathVariable int index,
-                                            @RequestParam boolean completed) {
-        return requirementsService.setMajorPrereqsCompleted(userId, index, completed);
+    //Small box: "I've done the prerequisites", checked by hand, e.g. PUT /api/requirements/prereqs/ME%203331?completed=true
+    @PutMapping("/prereqs/{code}")
+    public RequirementsView setPrereqs(@AuthenticationPrincipal Long userId, @PathVariable String code,
+                                       @RequestParam boolean completed) {
+        return requirementsService.setPrereqsChecked(userId, code, completed);
     }
 
     //Liberal Education ticks (no credits): diversified core, thematic core, writing.
@@ -91,7 +79,7 @@ public class RequirementsController {
         return requirementsService.deleteTakenCourse(userId, id);
     }
 
-    //Switch the logged-in user's major (resets course checkmarks), e.g. {"major": "Finance"}
+    //Switch the logged-in user's major, e.g. {"major": "Finance"}. Course checkboxes are kept by course code.
     @PutMapping("/major")
     public RequirementsView changeMajor(@AuthenticationPrincipal Long userId, @Valid @RequestBody MajorRequest request) {
         return requirementsService.changeMajor(userId, request.major());

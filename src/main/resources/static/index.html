@@ -74,8 +74,29 @@
     </form>
 
     <h2>Major requirements</h2>
-    <p class="muted">Under each course are its prerequisites from the UMN catalog. Check "Done" once you've
-      completed them. <span id="prereq-status"></span></p>
+    <div class="checkbox-legend">
+      <h3>What the checkboxes mean</h3>
+      <dl>
+        <dt><input type="checkbox" class="taken-box" disabled aria-label="Example: course taken box"></dt>
+        <dd><strong>Course taken</strong> (the big box): check it once you've completed the course. Its credits
+          come off your total credits remaining.</dd>
+        <dt><input type="checkbox" class="prereq-box" checked disabled aria-label="Example: prerequisites met automatically"></dt>
+        <dd><strong>Prerequisites done (automatic)</strong>: checked for you once you've checked off the courses
+          this one needs, or added them under "Other classes taken" (e.g. "ECON 1101"). A prerequisite the
+          catalog lets you take in the same semester counts if you could take it now. It can't be unchecked
+          by hand; uncheck the courses it needs instead.</dd>
+        <dt><input type="checkbox" class="prereq-box" aria-label="Example: prerequisites checked by hand" checked
+          onclick="return false"></dt>
+        <dd><strong>Prerequisites done</strong> (checked by hand): check it yourself when you've met the
+          prerequisites another way, such as a placement test, a course the app doesn't list, or a requirement
+          it can't check, like "Carlson School student". "Still need" under a course lists the courses it's
+          waiting on.</dd>
+        <dt class="legend-none">none</dt>
+        <dd><strong>No small box</strong>: the course has no prerequisites.</dd>
+      </dl>
+      <p class="muted">The Potential Classes For Next Semester page lists courses that aren't taken yet and
+        whose prerequisites are done either way. <span id="prereq-status"></span></p>
+    </div>
     <div id="requirements"></div>
 
     <h2>Other classes taken</h2>

@@ -25,8 +25,20 @@ a.button.secondary:hover { background: #f6e9ec; }
 .ap-table td.score, .ap-table td.credits { white-space: nowrap; }
 .table-wrap { overflow-x: auto; }
 
-/* prerequisites line under each course */
-.course { margin-bottom: .45rem; }
-.prereq { margin: .1rem 0 0 1.6rem; font-size: .85rem; color: #555; }
+/* course rows: the big "course taken" box, with the prerequisites line under it */
+.course { margin-bottom: .55rem; }
+/* 1.5 times the browser's default 13px checkbox */
+.taken-box { width: 19.5px; height: 19.5px; margin: 0 .2rem 0 0; vertical-align: middle; }
+.prereq { margin: .15rem 0 0 1.9rem; font-size: .85rem; color: #555; }
 .prereq label { display: inline; margin-left: .5rem; color: #333; white-space: nowrap; }
+.prereq-box:disabled + .prereq-label { color: #2e7d32; }
+.still-needed { color: #8a4b00; }
 .prereq-flag { font-size: .85rem; color: #555; }
+
+/* legend for the checkboxes */
+.checkbox-legend { border: 1px solid #ddd; border-radius: 6px; padding: .5rem .9rem; margin-bottom: 1rem; background: #fafafa; }
+.checkbox-legend h3 { margin: .2rem 0 .5rem; font-size: 1rem; }
+.checkbox-legend dl { display: grid; grid-template-columns: 2.6rem 1fr; gap: .45rem .4rem; margin: 0; font-size: .9rem; }
+.checkbox-legend dt { text-align: center; }
+.checkbox-legend dd { margin: 0; }
+.legend-none { font-size: .8rem; color: #555; }

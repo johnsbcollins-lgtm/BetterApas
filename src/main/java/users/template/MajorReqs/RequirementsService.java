@@ -63,7 +63,8 @@ public class RequirementsService {
         taken.forEach(t -> { String code = courseCodeOf(t.name()); if (code != null) completed.add(code); });
         Set<String> manual = rows.values().stream().filter(UserCourse::isPrereqsChecked)
                 .map(UserCourse::getCourseCode).collect(Collectors.toSet());
-        PrereqResolver prereqs = PrereqResolver.of(catalog, completed, manual);
+        String collegeCode = catalog.major(r.getMajorName()).orElseThrow().collegeCode();
+        PrereqResolver prereqs = PrereqResolver.of(catalog, collegeCode, completed, manual);
 
         List<RequirementsView.GroupView> groupViews = groups.stream().map(g -> new RequirementsView.GroupView(
                 g.name(), g.majorSpecific(), g.courseCodes().stream().map(code -> {
@@ -80,7 +81,7 @@ public class RequirementsService {
         int prereqsDone = (int) withPrereqs.stream().filter(prereqs::isDone).count();
         int remaining = Math.max(0, Requirements.DEFAULT_TOTAL_CREDITS - (checkedCredits + otherClassCredits + r.getTransferCredits()));
 
-        CourseCatalog.College college = catalog.college(catalog.major(r.getMajorName()).orElseThrow().collegeCode());
+        CourseCatalog.College college = catalog.college(collegeCode);
         return new RequirementsView(r.getMajorName(), college.code(), college.fullName(), groupViews,
                 r.getCourseElecCredits(),
                 Requirements.DEFAULT_TOTAL_CREDITS, remaining, checkedCredits, otherClassCredits, r.getTransferCredits(),

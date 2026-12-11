@@ -21,7 +21,8 @@ class PrereqResolverTest {
             "FINA 3001", "ACCT 2051; ECON 1101 or ECON 1165",
             "FINA 4221", "FINA 3001",
             "FINA 4422", "FINA 4221 and ACCT 5101 (can be concurrent)",
-            "CHEM 1071", "CHEM 1065 (concurrent)", "CHEM 1065", "CHEM 1071 (concurrent)");
+            "CHEM 1071", "CHEM 1065 (concurrent)", "CHEM 1065", "CHEM 1071 (concurrent)",
+            "BA 1011", "Carlson School student");
     private static final Map<String, List<List<CourseCatalog.Link>>> LINKS = Map.of(
             "ACCT 5111", List.of(List.of(req("ACCT 5101"))),
             "FINA 3001", List.of(List.of(req("ACCT 2051")), List.of(req("ECON 1101"), req("ECON 1165"))),
@@ -30,8 +31,16 @@ class PrereqResolverTest {
             "CHEM 1071", List.of(List.of(sameSemester("CHEM 1065"))),
             "CHEM 1065", List.of(List.of(sameSemester("CHEM 1071"))));
 
+    //BA 1011's prerequisite is only being in Carlson
+    private static final Map<String, String> COLLEGE = Map.of("BA 1011", "Carlson");
+
     private static PrereqResolver resolver(Set<String> completed, Set<String> manual) {
-        return new PrereqResolver(TEXT::get, code -> LINKS.getOrDefault(code, List.of()), completed, manual);
+        return resolver("Carlson", completed, manual);
+    }
+
+    private static PrereqResolver resolver(String userCollege, Set<String> completed, Set<String> manual) {
+        return new PrereqResolver(TEXT::get, code -> LINKS.getOrDefault(code, List.of()), COLLEGE::get, userCollege,
+                completed, manual);
     }
 
     @Test
@@ -81,5 +90,14 @@ class PrereqResolverTest {
         PrereqResolver r = resolver(Set.of(), Set.of());
         assertTrue(r.isAuto("CHEM 1071"));
         assertTrue(r.isAuto("CHEM 1065"));
+    }
+
+    @Test
+    void collegeOnlyPrerequisiteIsMetByBeingInThatCollege() {
+        assertTrue(resolver("Carlson", Set.of(), Set.of()).isAuto("BA 1011"));
+        assertTrue(resolver("Carlson", Set.of(), Set.of()).isDone("BA 1011"));
+        PrereqResolver cse = resolver("CSE", Set.of(), Set.of());
+        assertFalse(cse.isDone("BA 1011"));
+        assertEquals(List.of("being a Carlson student"), cse.stillNeeded("BA 1011"));
     }
 }

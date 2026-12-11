@@ -40,6 +40,9 @@ class RequirementsFlowTest {
         RequirementsView v = requirements.view(id);
         assertEquals(120, v.remainingCredits());
         assertFalse(course(v, "FINA 3001").prereqsDone());
+        //"Carlson School student" is met by being in a Carlson major; "sophomore or junior" still needs the user
+        assertTrue(course(v, "BA 1011").prereqsAuto());
+        assertFalse(course(v, "MGMT 3004").prereqsDone());
 
         for (String code : List.of("ACCT 2051", "BA 2051", "ECON 1165", "BA 2551")) {
             v = requirements.setCourseCompleted(id, code, true);

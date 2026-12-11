@@ -20,7 +20,8 @@ import java.util.Optional;
 public class CourseCatalog {
     public record College(String code, String fullName) {}
     public record MajorInfo(String name, String collegeCode, int electiveCredits) {}
-    public record Course(String code, String title, int credits, String prereqText) {
+    //prereqCollege: set when the prerequisite is only "a student in this college" (null otherwise)
+    public record Course(String code, String title, int credits, String prereqText, String prereqCollege) {
         //how the course is shown, e.g. "ACCT 5111 – Intermediate Accounting II: 2"
         public String label() { return code + " – " + title + ": " + credits; }
         public boolean hasPrereqs() { return !prereqText.isEmpty(); }
@@ -65,9 +66,9 @@ public class CourseCatalog {
         });
 
         Map<String, Course> courses = new LinkedHashMap<>();
-        jdbc.query("SELECT code, title, credits, prereq_text FROM course ORDER BY code", rs -> {
+        jdbc.query("SELECT code, title, credits, prereq_text, prereq_college FROM course ORDER BY code", rs -> {
             courses.put(rs.getString("code"), new Course(rs.getString("code"), rs.getString("title"),
-                    rs.getInt("credits"), rs.getString("prereq_text")));
+                    rs.getInt("credits"), rs.getString("prereq_text"), rs.getString("prereq_college")));
         });
 
         //groups in position order, each with its courses in position order

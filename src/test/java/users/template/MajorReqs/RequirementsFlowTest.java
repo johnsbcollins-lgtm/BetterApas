@@ -24,7 +24,7 @@ class RequirementsFlowTest {
 
     @Test
     void catalogHasEveryMajorWithCourses() {
-        assertEquals(List.of("Accounting", "Applied Economics", "Chemical Engineering", "Finance", "Mathematics", "Mechanical Engineering"),
+        assertEquals(List.of("Accounting", "Applied Economics", "Chemical Engineering", "Computer Science", "Finance", "Mathematics", "Mechanical Engineering"),
                 catalog.majorNames());
         for (String major : catalog.majorNames()) {
             List<CourseCatalog.Group> groups = catalog.groupsFor(major);
@@ -126,5 +126,29 @@ class RequirementsFlowTest {
         v = requirements.setCourseCompleted(id, "MATH 2374", true);
         assertTrue(course(v, "MATH 4603").prereqsAuto());
         assertEquals(22, v.courseElecCredits());
+    }
+
+    @Test
+    void computerScienceChainOfPrerequisites() {
+        //shares calculus, physics and CSCI 1133 with Mathematics; the CSCI core is its own
+        CourseCatalog.Group shared = catalog.groupsFor(List.of("Computer Science", "Mathematics")).stream()
+                .filter(g -> g.name().equals("Computer Science and Mathematics Shared Courses")).findFirst().orElseThrow();
+        assertEquals(List.of("MATH 1371", "MATH 1372", "CSCI 1133", "PHYS 1301W", "PHYS 1302W"), shared.courseCodes());
+
+        long id = userService.register(new UserRequest("cs@test.dev", "password123", List.of("Computer Science"))).getId();
+        RequirementsView v = requirements.view(id);
+        assertEquals(23, v.courseElecCredits());
+        assertFalse(course(v, "CSCI 3923").hasPrereqs());
+        //CSCI 1933 needs CSCI 1133, with Calculus I allowed in the same semester if it could be taken now;
+        //MATH 1371 needs a placement test, which only the manual box can say
+        v = requirements.setCourseCompleted(id, "CSCI 1133", true);
+        assertFalse(course(v, "CSCI 1933").prereqsDone());
+        v = requirements.setPrereqsChecked(id, "MATH 1371", true);
+        assertTrue(course(v, "CSCI 1933").prereqsAuto());
+        assertFalse(course(v, "CSCI 2041").prereqsDone());
+        for (String code : List.of("MATH 1371", "CSCI 1933", "CSCI 2011")) v = requirements.setCourseCompleted(id, code, true);
+        assertTrue(course(v, "CSCI 2041").prereqsAuto());
+        assertTrue(course(v, "CSCI 4041").prereqsAuto());
+        assertEquals(List.of("CSCI 2021", "CSCI 2041"), course(v, "CSCI 3081W").prereqsStillNeeded());
     }
 }

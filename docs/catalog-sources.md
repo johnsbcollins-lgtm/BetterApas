@@ -140,3 +140,30 @@ Upper-division writing intensive in the major: MATH 3283W meets it.
 MATH 3283W, 4067W, 49xx and 5900 don't count as upper-division math or technical electives.
 At least 20 upper-division major credits must be taken on the Twin Cities campus.
 Minimum 66 major credits (30 foundational + 36 upper-division).
+
+## Computer Science
+
+Computer Science B.S.Comp.Sc. (College of Science and Engineering)
+Source: UMN Twin Cities Catalog, Computer Science B.S.Comp.Sc. requirements
+https://umtc.catalog.prod.coursedog.com/programs/019627107/requirements-5zPfg
+CSE 1001 comes from the CSE college-wide list.
+Admission to the major is competitive (technical GPA; 3.2+ is guaranteed admission). Before applying, students
+need Calculus I and II, discrete structures and the CS introductory core with C- or better.
+Where the catalog allows a choice, the preferred option is listed and the alternatives noted here:
+MATH 1371/1372 or MATH 1271/1272 or MATH 1571H/1572H (or the UMTYMP versions)
+CSCI 2011 or 2011H; or MATH 3283W + MATH 4707 (waives 4 technical elective credits and meets the
+  upper-division math-oriented requirement)
+CS introductory core: CSCI 1133 + 1933 (preferred, or the honors versions); or CSCI 1103/1113 + 1913;
+  or CSCI 1103/1113 + 1933 + 1923
+Second science: PHYS 1302W listed; alternatives are PHYS 1402V/1222, Chemistry I or II (CHEM 1071/1072 and
+  others, with labs), or ESCI 2201, GCD 3022, PSY 3011. Physics I: PHYS 1301W or 1401V or 1221.
+CSCI 2021 (EE 2361 only for EE/CompE double majors)
+Linear algebra: CSCI 2033 or MATH 2142; or MATH 3592H + 3593H; or MATH 2243/2373/2574H + MATH 4242 (the
+  4242 pair waives 4 technical elective credits and meets the math-oriented requirement)
+Ethics: CSCI 3923 (1 cr) or CSCI 3921W or INET 3011W
+Statistics: STAT 3021 (preferred); other options for some double majors (IE 3521, EE 3025, STAT 4101 and
+  others), or STAT 3011 + STAT 3022
+Not tracked as checkboxes (counted in the 23 elective credits):
+  technical electives plus one upper-division math-oriented course, 23 credits minimum, 11 of them CSCI
+Upper-division writing intensive in the major: CSCI 3081W meets it.
+At least 19 upper-division major credits must be taken on the Twin Cities campus.

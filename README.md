@@ -10,7 +10,7 @@ met, and which classes you could take next semester.
 - **Colleges and majors:** pick a college, then one or more of its majors. When majors share courses, each course
   is listed once, under "Shared Courses".
   - Carlson School of Management: Finance, Accounting
-  - College of Science and Engineering: Mechanical Engineering, Chemical Engineering, Mathematics
+  - College of Science and Engineering: Mechanical Engineering, Chemical Engineering, Mathematics, Computer Science
   - College of Food, Agricultural and Natural Resource Sciences: Applied Economics
   - College of Liberal Arts: listed, with no majors yet
 - **Course checklist:** each required course has a "taken" box. Checked courses count toward your credits.

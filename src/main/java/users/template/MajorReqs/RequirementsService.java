@@ -59,8 +59,23 @@ public class RequirementsService {
         //Only courses in the current major's lists count (boxes from a previous major stay saved but hidden)
         Set<String> checked = visible.stream().filter(c -> rows.containsKey(c) && rows.get(c).isCompleted())
                 .collect(Collectors.toSet());
-        Set<String> completed = new java.util.HashSet<>(checked);
-        taken.forEach(t -> { String code = courseCodeOf(t.name()); if (code != null) completed.add(code); });
+        //Replacement courses in the Class Substitutes box that aren't in the lists themselves
+        Set<String> replacements = replacementCodes(visible);
+        replacements.removeAll(visible);
+        Set<String> checkedReplacements = replacements.stream().filter(c -> rows.containsKey(c) && rows.get(c).isCompleted())
+                .collect(Collectors.toSet());
+        //What the user has actually taken: boxes checked, and classes added under "Other classes taken"
+        Set<String> takenCodes = new java.util.HashSet<>(checked);
+        takenCodes.addAll(checkedReplacements);
+        taken.forEach(t -> { String code = courseCodeOf(t.name()); if (code != null) takenCodes.add(code); });
+        //Required courses done by substitution: every course of one of their options taken
+        Map<String, List<String>> substitutedBy = new java.util.HashMap<>();
+        for (String code : visible) {
+            catalog.substitutions(code).stream().filter(takenCodes::containsAll).findFirst()
+                    .ifPresent(option -> substitutedBy.put(code, option));
+        }
+        Set<String> completed = new java.util.HashSet<>(takenCodes);
+        completed.addAll(substitutedBy.keySet());
         Set<String> manual = rows.values().stream().filter(UserCourse::isPrereqsChecked)
                 .map(UserCourse::getCourseCode).collect(Collectors.toSet());
         String collegeCode = catalog.collegeOf(r.getMajorNames());
@@ -70,19 +85,35 @@ public class RequirementsService {
                 g.name(), g.majorSpecific(), g.courseCodes().stream().map(code -> {
                     CourseCatalog.Course c = catalog.course(code);
                     boolean auto = prereqs.isAuto(code);
-                    return new RequirementsView.CourseView(code, c.label(), c.credits(), checked.contains(code),
+                    List<String> by = substitutedBy.get(code);
+                    return new RequirementsView.CourseView(code, c.label(), c.credits(),
+                            checked.contains(code) || by != null,
                             c.prereqText(), c.hasPrereqs(), prereqs.isManual(code), auto, prereqs.isDone(code),
-                            auto ? List.of() : prereqs.stillNeeded(code));
+                            auto ? List.of() : prereqs.stillNeeded(code), by == null ? null : String.join(" + ", by));
                 }).toList())).toList();
 
-        //each course counted once, even if it's in two groups
-        int checkedCredits = checked.stream().mapToInt(code -> catalog.course(code).credits()).sum();
+        List<RequirementsView.SubstitutionView> substitutionViews = visible.stream()
+                .filter(code -> !catalog.substitutions(code).isEmpty())
+                .map(code -> new RequirementsView.SubstitutionView(code, catalog.course(code).label(),
+                        substitutedBy.containsKey(code), catalog.substitutions(code).stream()
+                        .map(option -> new RequirementsView.SubstituteOptionView(takenCodes.containsAll(option), option.stream()
+                                .map(sub -> {
+                                    CourseCatalog.Course c = catalog.course(sub);
+                                    return new RequirementsView.ReplacementView(sub, c.label(), c.credits(), takenCodes.contains(sub));
+                                }).toList())).toList()))
+                .toList();
+
+        //Each course counted once, even if it's in two groups. A course done by substitution counts the
+        //replacement courses' credits instead of its own.
+        int checkedCredits = checked.stream().filter(code -> !substitutedBy.containsKey(code))
+                .mapToInt(code -> catalog.course(code).credits()).sum()
+                + checkedReplacements.stream().mapToInt(code -> catalog.course(code).credits()).sum();
         List<String> withPrereqs = visible.stream().filter(code -> catalog.course(code).hasPrereqs()).toList();
         int prereqsDone = (int) withPrereqs.stream().filter(prereqs::isDone).count();
         int remaining = Math.max(0, Requirements.DEFAULT_TOTAL_CREDITS - (checkedCredits + otherClassCredits + r.getTransferCredits()));
 
         CourseCatalog.College college = catalog.college(collegeCode);
-        return new RequirementsView(r.getMajorNames(), college.code(), college.fullName(), groupViews,
+        return new RequirementsView(r.getMajorNames(), college.code(), college.fullName(), groupViews, substitutionViews,
                 r.getCourseElecCredits(),
                 Requirements.DEFAULT_TOTAL_CREDITS, remaining, checkedCredits, otherClassCredits, r.getTransferCredits(),
                 taken, prereqsDone, withPrereqs.size(),
@@ -104,18 +135,31 @@ public class RequirementsService {
         return toView(requirements);
     }
 
+    //Every course that can replace one of these required courses
+    private Set<String> replacementCodes(Set<String> required) {
+        return required.stream().flatMap(code -> catalog.substitutions(code).stream().flatMap(List::stream))
+                .collect(Collectors.toCollection(LinkedHashSet::new));
+    }
+
     //The user's row for a course in their current major's lists, created on first click
     private UserCourse userCourse(Requirements r, String code) {
-        boolean listed = catalog.groupsFor(r.getMajorNames()).stream().anyMatch(g -> g.courseCodes().contains(code));
+        return userCourse(r, code, false);
+    }
+    //replacementOk: also accept a course from the Class Substitutes box (only its big box can be checked)
+    private UserCourse userCourse(Requirements r, String code, boolean replacementOk) {
+        Set<String> visible = catalog.groupsFor(r.getMajorNames()).stream().flatMap(g -> g.courseCodes().stream())
+                .collect(Collectors.toSet());
+        boolean listed = visible.contains(code) || (replacementOk && replacementCodes(visible).contains(code));
         if (!listed) throw new IllegalArgumentException("That course isn't in your major's lists: " + code);
         return userCourseRepository.findByRequirementsIdAndCourseCode(r.getId(), code)
                 .orElseGet(() -> userCourseRepository.save(new UserCourse(r, code)));
     }
 
-    //Big box: checking/unchecking lowers/raises total credits remaining by that course's credits
+    //Big box: checking/unchecking lowers/raises total credits remaining by that course's credits.
+    //Also the boxes in the Class Substitutes box: checking every course of an option completes the course it replaces.
     @Transactional
     public RequirementsView setCourseCompleted(long userId, String code, boolean completed) {
-        return change(userId, r -> userCourse(r, code).setCompleted(completed));
+        return change(userId, r -> userCourse(r, code, true).setCompleted(completed));
     }
     //Small box, by hand. Prerequisites met automatically show as done whatever this says.
     @Transactional

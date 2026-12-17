@@ -151,4 +151,51 @@ class RequirementsFlowTest {
         assertTrue(course(v, "CSCI 4041").prereqsAuto());
         assertEquals(List.of("CSCI 2021", "CSCI 2041"), course(v, "CSCI 3081W").prereqsStillNeeded());
     }
+
+    @Test
+    void everySubstitutedCourseIsRequiredBySomeMajor() {
+        //a substitution for a course no major lists would never show up
+        java.util.Set<String> listed = new java.util.HashSet<>();
+        catalog.majorNames().forEach(m -> catalog.groupsFor(m).forEach(g -> listed.addAll(g.courseCodes())));
+        for (String code : List.of("MATH 1371", "MATH 1372", "MATH 2373", "MATH 2374", "PHYS 1301W", "PHYS 1302W",
+                "CHEM 1071", "CHEM 1072", "CSCI 1133", "AEM 2021", "ME 2021", "CSCI 1933", "CSCI 2011", "CSCI 2033",
+                "CSCI 3923", "STAT 3021", "ECON 1165", "MATH 1142", "STAT 3011", "APEC 1101", "APEC 1102", "APEC 1001",
+                "APEC 3002", "APEC 4221W", "AECM 2421W", "AECM 3431")) {
+            assertTrue(listed.contains(code), code + " isn't in any major's lists");
+            assertFalse(catalog.substitutions(code).isEmpty(), code + " has no substitutions");
+        }
+    }
+
+    @Test
+    void checkingEveryReplacementCompletesTheRequiredCourse() {
+        long id = userService.register(new UserRequest("subs@test.dev", "password123", List.of("Computer Science"))).getId();
+        RequirementsView v = requirements.view(id);
+        int before = v.remainingCredits();
+        RequirementsView.SubstitutionView discrete = v.substitutions().stream()
+                .filter(s -> s.code().equals("CSCI 2011")).findFirst().orElseThrow();
+        assertEquals(List.of("MATH 3283W", "MATH 4707"),
+                discrete.options().get(0).courses().stream().map(RequirementsView.ReplacementView::code).toList());
+
+        //one of the two isn't enough
+        v = requirements.setCourseCompleted(id, "MATH 3283W", true);
+        assertFalse(course(v, "CSCI 2011").completed());
+        assertNull(course(v, "CSCI 2011").substitutedBy());
+        //both: CSCI 2011 is done, and the replacements' credits (4 + 4) count instead of its own
+        v = requirements.setCourseCompleted(id, "MATH 4707", true);
+        assertTrue(course(v, "CSCI 2011").completed());
+        assertEquals("MATH 3283W + MATH 4707", course(v, "CSCI 2011").substitutedBy());
+        assertEquals(before - 8, v.remainingCredits());
+        //it counts as completed for prerequisites too: CSCI 4041 needs CSCI 2011
+        v = requirements.setCourseCompleted(id, "CSCI 1933", true);
+        assertTrue(course(v, "CSCI 4041").prereqsAuto());
+
+        //unchecking a replacement undoes it
+        v = requirements.setCourseCompleted(id, "MATH 4707", false);
+        assertFalse(course(v, "CSCI 2011").completed());
+        assertFalse(course(v, "CSCI 4041").prereqsDone());
+
+        //a course that's neither required nor a replacement can't be checked
+        assertThrows(org.springframework.web.server.ResponseStatusException.class,
+                () -> requirements.setCourseCompleted(id, "AEM 2011", true));
+    }
 }

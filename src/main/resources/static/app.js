@@ -148,7 +148,7 @@ function courseRow(course) {
   const taken = saveBox(course.completed, (done) => save(courseUrl("courses", course.code, done), "PUT"));
   taken.classList.add("taken-box");
   label.append(taken, " " + course.label);
-  row.append(label);
+  row.append(label, el("div", "", "substituted"));
 
   const prereq = el("div", "", "prereq");
   if (course.hasPrereqs) {
@@ -177,6 +177,7 @@ function renderCourses(r) {
     group.courses.forEach((course) => fieldset.append(courseRow(course)));
     container.append(fieldset);
   });
+  renderSubstitutions(r);
 
   const genEd = $("gen-ed");
   genEd.replaceChildren();
@@ -223,6 +224,7 @@ function renderSummary(r) {
     r.otherClassCredits + " from other classes · " +
     r.transferCredits + " transfer/PSEO/AP";
   updateCourses(r);
+  updateSubstitutions(r);
   $("prereq-status").textContent =
     "Prerequisites done for " + r.prereqCoursesDone + " of " + r.prereqCoursesTotal + " courses that have them.";
 
@@ -257,7 +259,11 @@ function renderSummary(r) {
 function updateCourses(r) {
   r.groups.forEach((group) => group.courses.forEach((course) => {
     document.querySelectorAll(`#requirements .course[data-code="${course.code}"]`).forEach((row) => {
-      row.querySelector(".taken-box").checked = course.completed;
+      const taken = row.querySelector(".taken-box");
+      taken.checked = course.completed;
+      // done by substitution: checked and locked (uncheck a replacement class to undo it)
+      taken.disabled = !!course.substitutedBy;
+      row.querySelector(".substituted").textContent = course.substitutedBy ? "Done by substitution: " + course.substitutedBy : "";
       const box = row.querySelector(".prereq-box");
       if (!box) return;
       box.checked = course.prereqsDone;
@@ -270,6 +276,50 @@ function updateCourses(r) {
         ? "Still need: " + course.prereqsStillNeeded.join("; ") : "";
     });
   }));
+}
+
+// The Class Substitutes box: each required class that can be replaced, and under it one box per way to
+// replace it, with a checkbox per class. Checking every class in a box completes the required class.
+// Box states are filled in by updateSubstitutions(), which runs after every save.
+function renderSubstitutions(r) {
+  $("substitutions-section").hidden = r.substitutions.length === 0;
+  const list = $("substitutions");
+  list.replaceChildren();
+  r.substitutions.forEach((sub) => {
+    const item = el("li", "", "substitution");
+    item.dataset.code = sub.code;
+    const title = el("div", "", "substitution-title");
+    title.append(el("strong", sub.label), el("span", "", "substitution-status"));
+    item.append(title);
+    sub.options.forEach((option, i) => {
+      if (i > 0) item.append(el("div", "or", "substitute-or"));
+      const box = el("div", "", "substitute-option");
+      option.courses.forEach((course) => {
+        const label = el("label");
+        const check = saveBox(course.completed, (done) => save(courseUrl("courses", course.code, done), "PUT"));
+        check.classList.add("sub-box");
+        check.dataset.code = course.code;
+        label.append(check, " " + course.label);
+        box.append(label);
+      });
+      item.append(box);
+    });
+    list.append(item);
+  });
+  updateSubstitutions(r);
+}
+
+function updateSubstitutions(r) {
+  r.substitutions.forEach((sub) => {
+    const item = document.querySelector(`#substitutions .substitution[data-code="${sub.code}"]`);
+    if (!item) return;
+    item.querySelector(".substitution-status").textContent = sub.done ? " ✓ Checked off by substitution" : "";
+    item.classList.toggle("done", sub.done);
+    item.querySelectorAll(".substitute-option").forEach((box, i) => {
+      box.classList.toggle("met", sub.options[i].met);
+      box.querySelectorAll(".sub-box").forEach((check, j) => { check.checked = sub.options[i].courses[j].completed; });
+    });
+  });
 }
 
 // Small number forms (transfer credits, elective credits): PUT {credits: n}

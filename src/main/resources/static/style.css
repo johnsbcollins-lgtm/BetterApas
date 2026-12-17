@@ -45,3 +45,15 @@ a.button.secondary:hover { background: #f6e9ec; }
 .checkbox-legend dt { text-align: center; }
 .checkbox-legend dd { margin: 0; }
 .legend-none { font-size: .8rem; color: #555; }
+
+/* Class Substitutes box: a required class, then one box per way to replace it */
+.substitutes ul { list-style: none; padding: 0; margin: .25rem 0; }
+.substitution { margin-bottom: .9rem; }
+.substitution.done .substitution-title { color: #2e7d32; }
+.substitution-status { font-size: .9rem; }
+.substitute-option { border: 1px solid #ccc; border-radius: 6px; padding: .35rem .6rem; margin: .3rem 0 0 1.5rem; background: #fafafa; }
+.substitute-option.met { border-color: #2e7d32; background: #eef7ef; }
+.substitute-option label { font-size: .95rem; }
+.substitute-or { margin: .2rem 0 0 1.5rem; font-size: .8rem; color: #555; }
+.substituted { margin-left: 1.9rem; font-size: .85rem; color: #2e7d32; }
+.substituted:empty { display: none; }

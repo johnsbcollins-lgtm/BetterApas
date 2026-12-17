@@ -167,3 +167,15 @@ Not tracked as checkboxes (counted in the 23 elective credits):
   technical electives plus one upper-division math-oriented course, 23 credits minimum, 11 of them CSCI
 Upper-division writing intensive in the major: CSCI 3081W meets it.
 At least 19 upper-division major credits must be taken on the Twin Cities campus.
+
+## Class substitutions
+
+`V7__class_substitutions.sql` turns the "or" choices above into the Class Substitutes box on the courses page:
+a required course, and under it each set of courses that can replace it. Checking every course in one set
+checks off the required course (its credits are replaced by the replacement courses' credits).
+Only choices that apply to every major listing the course are included. Left out on purpose:
+- Computer Science's chemistry/other-science option for PHYS 1302W (it doesn't count for the engineering majors).
+- MATH 3592H + 3593H for Mathematics honors students (one pair replacing three courses).
+- CSCI 1103/1113 + 1933 + 1923 for the CS intro core, and the double-major statistics options.
+Replacement courses not otherwise in the catalog have "See the UMN catalog" as their prerequisite text, so
+the app never treats them as having no prerequisites.

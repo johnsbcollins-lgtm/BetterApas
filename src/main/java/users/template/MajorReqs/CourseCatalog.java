@@ -13,7 +13,7 @@ import java.util.Optional;
 import java.util.Set;
 
 /*
-    The course catalog: colleges, majors, courses, requirement groups and prerequisite links.
+    The course catalog: colleges, majors, courses, requirement groups, prerequisite links and substitutions.
     It's read-only reference data loaded by the Flyway migration V2__course_catalog.sql, so it's read once
     (on first use) and kept in memory. Restart the app after adding a migration that changes it.
     Plain SQL (JdbcTemplate) instead of JPA entities: nothing here is ever written by the app.
@@ -37,7 +37,7 @@ public class CourseCatalog {
 
     private record Data(List<College> colleges, Map<String, MajorInfo> majors, Map<String, Course> courses,
                         Map<String, List<Group>> collegeGroups, Map<String, List<Group>> majorGroups,
-                        Map<String, List<List<Link>>> links) {}
+                        Map<String, List<List<Link>>> links, Map<String, List<List<String>>> substitutions) {}
 
     private final JdbcTemplate jdbc;
     private volatile Data data;
@@ -101,8 +101,18 @@ public class CourseCatalog {
         Map<String, List<List<Link>>> links = new LinkedHashMap<>();
         byGroup.forEach((code, groups) -> links.put(code, groups.values().stream().map(List::copyOf).toList()));
 
+        //course -> options (any one) -> replacement courses (all of them)
+        Map<String, Map<Integer, List<String>>> subsByOption = new LinkedHashMap<>();
+        jdbc.query("SELECT course_code, option_group, replacement_code FROM course_substitution ORDER BY course_code, option_group, id", rs -> {
+            subsByOption.computeIfAbsent(rs.getString("course_code"), k -> new LinkedHashMap<>())
+                    .computeIfAbsent(rs.getInt("option_group"), k -> new ArrayList<>())
+                    .add(rs.getString("replacement_code"));
+        });
+        Map<String, List<List<String>>> substitutions = new LinkedHashMap<>();
+        subsByOption.forEach((code, options) -> substitutions.put(code, options.values().stream().map(List::copyOf).toList()));
+
         return new Data(List.copyOf(colleges), Map.copyOf(majors), Map.copyOf(courses),
-                Map.copyOf(collegeGroups), Map.copyOf(majorGroups), Map.copyOf(links));
+                Map.copyOf(collegeGroups), Map.copyOf(majorGroups), Map.copyOf(links), Map.copyOf(substitutions));
     }
 
     public Optional<MajorInfo> major(String name) {
@@ -183,6 +193,12 @@ public class CourseCatalog {
     //A course's prerequisite links: every inner list must be met, by any one of its links. Empty = no links.
     public List<List<Link>> prereqLinks(String code) {
         return data().links().getOrDefault(code, List.of());
+    }
+
+    //The ways a course can be replaced: each inner list is one option, met once ALL its courses are completed.
+    //Empty = the course can't be substituted. See course_substitution in V7__class_substitutions.sql.
+    public List<List<String>> substitutions(String code) {
+        return data().substitutions().getOrDefault(code, List.of());
     }
 
     public List<String> majorNames() {

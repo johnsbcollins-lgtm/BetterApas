@@ -24,7 +24,7 @@ class RequirementsFlowTest {
 
     @Test
     void catalogHasEveryMajorWithCourses() {
-        assertEquals(List.of("Accounting", "Applied Economics", "Chemical Engineering", "Finance", "Mechanical Engineering"),
+        assertEquals(List.of("Accounting", "Applied Economics", "Chemical Engineering", "Finance", "Mathematics", "Mechanical Engineering"),
                 catalog.majorNames());
         for (String major : catalog.majorNames()) {
             List<CourseCatalog.Group> groups = catalog.groupsFor(major);
@@ -108,5 +108,23 @@ class RequirementsFlowTest {
         assertEquals(catalog.major("Finance").orElseThrow().electiveCredits(), v.courseElecCredits());
         boolean stillListed = v.groups().stream().anyMatch(g -> g.courses().stream().anyMatch(c -> c.code().equals("ACCT 5101")));
         if (!stillListed) assertEquals(withAcct - 4, v.checkedCourseCredits());
+    }
+
+    @Test
+    void mathematicsSharesCalculusAndPhysicsWithMechanicalEngineering() {
+        List<CourseCatalog.Group> groups = catalog.groupsFor(List.of("Mathematics", "Mechanical Engineering"));
+        CourseCatalog.Group shared = groups.stream()
+                .filter(g -> g.name().equals("Mathematics and Mechanical Engineering Shared Courses")).findFirst().orElseThrow();
+        assertTrue(shared.courseCodes().containsAll(List.of("MATH 1371", "MATH 1372", "MATH 2373", "MATH 2374", "PHYS 1301W", "PHYS 1302W")));
+        assertFalse(shared.courseCodes().contains("MATH 4603"));
+
+        //MATH 4603 needs linear algebra and multivariable calculus; MATH 3283W allows them in the same semester
+        long id = userService.register(new UserRequest("math@test.dev", "password123", List.of("Mathematics"))).getId();
+        RequirementsView v = requirements.setCourseCompleted(id, "MATH 2373", true);
+        assertFalse(course(v, "MATH 4603").prereqsDone());
+        assertTrue(course(v, "MATH 3283W").prereqsAuto());
+        v = requirements.setCourseCompleted(id, "MATH 2374", true);
+        assertTrue(course(v, "MATH 4603").prereqsAuto());
+        assertEquals(22, v.courseElecCredits());
     }
 }

@@ -114,3 +114,29 @@ Communication core (10 credits): AECM 2421W or COMM 1101; WRIT 3562W; AECM 3431 
 WRIT 3029W or WRIT 3441
 Not tracked as checkboxes: one upper-division writing intensive course in the major (APEC 4221W counts),
 and at least 14 upper-division major credits taken on the Twin Cities campus.
+
+## Mathematics
+
+Mathematics B.S.Math. (College of Science and Engineering), no sub-plan
+Source: UMN Twin Cities Catalog, Mathematics B.S.Math. requirements
+https://umtc.catalog.prod.coursedog.com/programs/052027207/requirements-5zPfg
+CSE 1001 comes from the CSE college-wide list.
+Admission to the major: Calculus I and II, one of linear algebra or multivariable calculus, and Physics I and II.
+Where the catalog allows a choice, one option is listed and the alternatives noted here:
+MATH 1371/1372 or MATH 1271/1272 or MATH 1571H/1572H (or the UMTYMP versions)
+MATH 2373 or MATH 2243, 2142, 2574H; MATH 2374 or MATH 2263, 2573H
+Honors students may take MATH 3592H and 3593H in place of linear algebra, multivariable calculus and MATH 3283W
+PHYS 1301W/1302W or PHYS 1401V/1402V or PHYS 1221/1222
+CSCI 1133 (preferred) or CSCI 1103, 1113, 1133H
+Algebra (two courses, at least one theoretical): MATH 4281 listed; theoretical options also include
+  MATH 5248, 5251, 5285H, 5286H, 5385. MATH 4242 is listed as the second ("further discrete or algebraic")
+  course; other options are MATH 5165, 5335, 5345H, 5485, 5705, 5707, 5711.
+Analysis (two courses): MATH 4603 and 4604 listed; many other options (e.g. MATH 4567, 5525, 5583, 5651).
+Not tracked as checkboxes (counted in the 22 elective credits):
+  four upper-division MATH electives (14-16 credits; MATH 4xxx/5xxx, STAT 5101/5102 and others)
+  technical electives: at least 6 credits, 3xxx or higher with a calculus prerequisite, from one discipline
+  (chemistry, chemical engineering/materials science, computer science, physics, economics, statistics or math)
+Upper-division writing intensive in the major: MATH 3283W meets it.
+MATH 3283W, 4067W, 49xx and 5900 don't count as upper-division math or technical electives.
+At least 20 upper-division major credits must be taken on the Twin Cities campus.
+Minimum 66 major credits (30 foundational + 36 upper-division).
